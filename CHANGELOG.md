@@ -6,6 +6,12 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [4.1.1] - 2026-11-28
+
+### Improved
+
+- **On-Demand Wavy Progress Animation in *Road to max*:** Re-enabled the smooth ~30 FPS GPU wave motion on *Plan → Road to max* progress bars strictly while that tab is visible, automatically pausing (0 FPS / 0 GPU) whenever switching tabs, swiping, minimizing the app, turning off the screen, or enabling Eco Animations / Android Battery Saver.
+
 ## [4.1] - 2026-11-28
 
 ### Added

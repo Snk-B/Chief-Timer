@@ -231,7 +231,9 @@ fun ChiefTimerContent(
     val destination by remember { derivedStateOf { currentPage.dest } }
     val reduced = rememberReducedMotion()
     val powerSave = rememberPowerSaveMode()
-    val waveActive = !reduced && !settings.ecoAnimations && !powerSave && currentPage == Page.TIMERS && state.export?.jobs?.isNotEmpty() == true && !pager.isScrollInProgress
+    val pageHasWaves = (currentPage == Page.TIMERS && state.export?.jobs?.isNotEmpty() == true) ||
+        (currentPage == Page.PLAN_ROAD && state.export != null)
+    val waveActive = !reduced && !settings.ecoAnimations && !powerSave && pageHasWaves && !pager.isScrollInProgress
     val sharedWavePhase = rememberSharedWavePhase(active = waveActive)
     val pageSpring = remember(reduced) {
         if (reduced) tween<Float>(180) else spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 560f)
