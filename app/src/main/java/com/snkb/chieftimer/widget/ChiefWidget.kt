@@ -95,7 +95,15 @@ class WidgetInternalReceiver : BroadcastReceiver() {
         when (intent.action) {
             ChiefWidgetReceiver.ACTION_TICK -> WidgetReceiverDispatch.refresh(this, context, "widget")
             ChiefWidgetReceiver.ACTION_FINISH -> WidgetReceiverDispatch.refresh(this, context, "alarm")
-            ChiefWidgetReceiver.ACTION_TAP -> WidgetReceiverDispatch.tap(this, context, intent)
+            ChiefWidgetReceiver.ACTION_TAP -> {
+                val action = intent.data?.pathSegments?.getOrNull(0)
+                if (action == com.snkb.chieftimer.core.WidgetActions.OPEN) {
+                    val tag = intent.data?.getQueryParameter("account")
+                    runCatching { context.startActivity(WidgetRenderer.openAppActivityIntent(context, tag)) }
+                } else {
+                    WidgetReceiverDispatch.tap(this, context, intent)
+                }
+            }
             ChiefWidgetReceiver.ACTION_SWITCH_ACCOUNT -> WidgetReceiverDispatch.switchAccount(this, context, intent)
             ChiefWidgetReceiver.ACTION_SWITCH_ROAD_ACCOUNT -> WidgetReceiverDispatch.switchRoadAccount(this, context, intent)
             ChiefWidgetReceiver.ACTION_DISMISS_LIVE -> {
@@ -243,9 +251,12 @@ object WidgetUpdater {
             val lctx = com.snkb.chieftimer.locale.LanguageManager.wrap(app)
             val timesData = Times.get(app)
 
+            val accountCache = HashMap<String, Pair<com.snkb.chieftimer.core.AppState, AccountSettings>>(accounts.size)
+
             for (acct in accounts) {
-                val state = repo.getAccountState(acct.tag)
+                var state = repo.getAccountState(acct.tag)
                 val acctSettings = repo.getAccountSettings(acct.tag)
+                accountCache[acct.tag] = state to acctSettings
                 val settings = AppSettings(
                     totalBuildersOverride = acctSettings.totalBuildersOverride,
                     boosts = acctSettings.boosts,
@@ -269,8 +280,12 @@ object WidgetUpdater {
                             fresh += btNotice
                         }
                     }
-                    repo.updateAccountState(acct.tag) { st ->
-                        st.copy(notified = r.notified)
+                    if (r.notified != state.notified) {
+                        repo.updateAccountState(acct.tag) { st ->
+                            st.copy(notified = r.notified)
+                        }
+                        state = state.copy(notified = r.notified)
+                        accountCache[acct.tag] = state to acctSettings
                     }
                     if (fresh.isNotEmpty()) {
                         if (globalSettings.notificationsEnabled) {
@@ -355,8 +370,13 @@ object WidgetUpdater {
 
             for (id in ids) {
                 val tag = repo.getWidgetAccount(id) ?: fallbackTag
-                val state = if (tag != null) repo.getAccountState(tag) else repo.currentState()
-                val acctSettings = if (tag != null) repo.getAccountSettings(tag) else AccountSettings()
+                val (state, acctSettings) = if (tag != null) {
+                    accountCache[tag] ?: (repo.getAccountState(tag) to repo.getAccountSettings(tag)).also {
+                        accountCache[tag] = it
+                    }
+                } else {
+                    repo.currentState() to AccountSettings()
+                }
                 val settings = AppSettings(
                     totalBuildersOverride = acctSettings.totalBuildersOverride,
                     boosts = acctSettings.boosts,

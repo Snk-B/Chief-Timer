@@ -1,30 +1,36 @@
 # Chief Timer: R8 rules for the release build. AGP 9 passes every file in src/main/keepRules to R8.
 #
-# How the release is optimised (app/build.gradle.kts, optimization.packageScope): R8 shrinks and
-# renames only androidx.**, kotlin.** and kotlinx.**. The app's own classes (com.snkb.chieftimer.**)
-# are compiled as written and never renamed. The rules below still name everything the app needs,
-# so nothing breaks if that scope is ever widened.
+# Full R8 shrinking, dead-code elimination, Compose/lambda inlining, and resource shrinking are ON,
+# with -dontobfuscate and -dontrepackage so stack traces stay human-readable in CrashActivity and
+# classes remain in their declared packages (avoiding cross-package IllegalAccessError on older ROMs).
 #
-# Library rules are NOT repeated here: kotlinx.serialization (META-INF/com.android.tools/r8/
-# kotlinx-serialization-*.pro), kotlinx.coroutines, DataStore, Compose, androidx.startup and
-# profileinstaller ship their official consumer rules inside their jars/AARs, and R8 applies them.
-# Check app/build/outputs/mapping/release/configuration.txt to see the full merged set.
-# R8 is off for release builds, so this file is currently unused.
+# Library rules are NOT repeated here: kotlinx.serialization, kotlinx.coroutines, DataStore, Compose,
+# androidx.startup and profileinstaller ship their official consumer rules inside their jars/AARs.
 
-# ---- Readable crash reports --------------------------------------------------------------------
-# Keep line numbers, so library frames can be decoded with the R8 retrace tool and the
-# mapping file of the build.
+# ---- Keep names & readable crash reports -------------------------------------------------------
+-dontobfuscate
+-dontrepackage
 -keepattributes SourceFile,LineNumberTable
--renamesourcefileattribute SourceFile
 
 # ---- Entry points named in AndroidManifest.xml ---------------------------------------------------
-# AGP generates keep rules for manifest classes too; listed here so they are explicit.
 -keep class com.snkb.chieftimer.ChiefApp { <init>(); }
 -keep class com.snkb.chieftimer.MainActivity { <init>(); }
 -keep class com.snkb.chieftimer.sync.SyncActivity { <init>(); }
 -keep class com.snkb.chieftimer.crash.CrashActivity { <init>(); }
-# The widget provider and the app's single broadcast receiver (taps, alarms, boot).
+-keep class com.snkb.chieftimer.update.UpdateInstallReceiver { <init>(); }
+-keep class com.snkb.chieftimer.update.UpdateCheckJob { <init>(); }
+-keep class com.snkb.chieftimer.companion.CompanionService { <init>(); }
+-keep class com.snkb.chieftimer.companion.CompanionTileService { <init>(); }
+-keep class com.snkb.chieftimer.os.StatusTileService { <init>(); }
+-keep class com.snkb.chieftimer.notify.LiveCountdownService { <init>(); }
+-keep class com.snkb.chieftimer.notify.EventAlertReceiver { <init>(); }
 -keep class com.snkb.chieftimer.widget.ChiefWidgetReceiver { <init>(); }
+-keep class com.snkb.chieftimer.widget.WidgetInternalReceiver { <init>(); }
+-keep class com.snkb.chieftimer.widget.RoadWidgetReceiver { <init>(); }
+-keep class com.snkb.chieftimer.widget.RoadWidgetConfigActivity { <init>(); }
+-keep class com.snkb.chieftimer.widget.OverviewWidgetReceiver { <init>(); }
+-keep class com.snkb.chieftimer.widget.WidgetConfigActivity { <init>(); }
+-keep class com.snkb.chieftimer.widget.WidgetListService { <init>(); }
 
 # ---- kotlinx.serialization: the app's @Serializable classes ------------------------------------
 # AppState, AppSettings, BoostSettings, BoostType, BoostUse, HelperLinks, SyncLog, SyncLogEntry are stored as JSON

@@ -121,15 +121,7 @@ object OverviewWidgetUpdater {
             r.setTextViewText(R.id.ov_status, statusText)
             r.setTextColor(R.id.ov_status, if (buildersFree) 0xFF8CFF61.toInt() else t.gold)
 
-            val openIntent = Intent(app, MainActivity::class.java)
-                .putExtra(MainActivity.EXTRA_SELECT_TAG, acct.tag)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val pi = PendingIntent.getActivity(
-                app,
-                ("ov_${acct.tag}").hashCode(),
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            val pi = WidgetRenderer.openAppPendingIntent(app, ("ov_${acct.tag}").hashCode(), acct.tag)
             r.setOnClickPendingIntent(R.id.row, pi)
             r
         }

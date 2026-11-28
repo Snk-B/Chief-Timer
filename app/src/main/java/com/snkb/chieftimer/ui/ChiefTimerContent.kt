@@ -201,8 +201,24 @@ fun ChiefTimerContent(
     onDeleteAccount: (String) -> Unit,
     snackbarHost: SnackbarHostState = remember { SnackbarHostState() },
 ) {
+    val setupContext = LocalContext.current
+    var quickSetupDone by remember { mutableStateOf(QuickSetupPrefs.isDone(setupContext)) }
+    var suppressPermThisSession by rememberSaveable { mutableStateOf(false) }
+    if (!quickSetupDone && (accounts.isNotEmpty() || state.export != null)) {
+        QuickSetupPrefs.setDone(setupContext)
+        quickSetupDone = true
+    }
+    if (!quickSetupDone) {
+        QuickSetupDialog(
+            onDone = {
+                quickSetupDone = true
+                suppressPermThisSession = true
+            },
+        )
+    }
+
     UpdatePrompt()
-    PermissionPrompt()
+    PermissionPrompt(enabled = quickSetupDone && !suppressPermThisSession)
     EventsAutoRefresh()
     GameDataAutoRefresh()
 
@@ -215,7 +231,7 @@ fun ChiefTimerContent(
     val destination by remember { derivedStateOf { currentPage.dest } }
     val reduced = rememberReducedMotion()
     val powerSave = rememberPowerSaveMode()
-    val waveActive = !reduced && !settings.ecoAnimations && !powerSave && (currentPage == Page.TIMERS || currentPage == Page.PLAN_ROAD) && !pager.isScrollInProgress
+    val waveActive = !reduced && !settings.ecoAnimations && !powerSave && currentPage == Page.TIMERS && state.export?.jobs?.isNotEmpty() == true && !pager.isScrollInProgress
     val sharedWavePhase = rememberSharedWavePhase(active = waveActive)
     val pageSpring = remember(reduced) {
         if (reduced) tween<Float>(180) else spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 560f)
@@ -347,7 +363,7 @@ fun ChiefTimerContent(
                                 state = pager,
                                 key = { Page.entries[it].ordinal },
                                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pagerFade.value },
-                                beyondViewportPageCount = 2,
+                                beyondViewportPageCount = 0,
                                 flingBehavior = PagerDefaults.flingBehavior(
                                     state = pager,
                                     snapPositionalThreshold = 0.22f,

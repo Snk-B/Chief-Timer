@@ -135,7 +135,9 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
     val dataVersion = MaxDataStore.version
     val sleepVersion = SleepStore.version
     val window = remember(sleepVersion) { SleepStore.get(context) }
-    val slotText = stringResource(R.string.calendar_slot)
+    val slotText = stringResource(R.string.calendar_builder_short)
+    val labText = stringResource(R.string.calendar_lab_short)
+    val petsText = stringResource(R.string.calendar_pets_short)
     val goblinText = stringResource(R.string.cat_goblin_builder)
     val starLabText = stringResource(R.string.plan_star_lab)
     val nextText = stringResource(R.string.calendar_next)
@@ -215,10 +217,10 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
                     add(Section(titles[0], 0, lanes(model.builderRows, PlanSlot.BUILDER) { i, r -> if (r.goblin) goblinText else slotText.format(i + 1) }))
                 }
                 if (filter == TimerFilter.ALL || filter == TimerFilter.LAB) {
-                    add(Section(titles[1], 1, lanes(model.labRows, PlanSlot.LAB) { i, _ -> slotText.format(i + 1) }))
+                    add(Section(titles[1], 1, lanes(model.labRows, PlanSlot.LAB) { i, _ -> if (model.labRows.size > 1) "$labText ${i + 1}" else labText }))
                 }
                 if (filter == TimerFilter.ALL || filter == TimerFilter.PETS) {
-                    add(Section(titles[2], 2, lanes(listOf(model.petRow), PlanSlot.PET) { i, _ -> slotText.format(i + 1) }))
+                    add(Section(titles[2], 2, lanes(listOf(model.petRow), PlanSlot.PET) { _, _ -> petsText }))
                 }
                 if (filter == TimerFilter.ALL || filter == TimerFilter.BUILDER_BASE) {
                     val hasBb = export != null && Bedtime.builderHall(export) != null
@@ -266,6 +268,7 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
         dayDp >= 560f -> 1
         dayDp >= 280f -> 3
         dayDp >= 170f -> 6
+        dayDp >= 110f -> 12
         else -> 0
     }
     val scroll = rememberScrollState()
@@ -462,6 +465,15 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
                         CalendarSpacer(SectionHeight)
                         s.lanes.forEach { lane ->
                             Box(Modifier.height(LaneHeight).fillMaxWidth()) {
+                                val first = lane.bars.firstOrNull()
+                                if (first != null && first.suggested && first.start > now + 60L) {
+                                    val idleStartSec = maxOf(now, t0)
+                                    val idleLeftPx = ((idleStartSec - t0) / 86_400f) * dayPxFloat
+                                    val idleRightPx = ((first.start - t0) / 86_400f) * dayPxFloat
+                                    if (idleRightPx >= visLeftPx && idleLeftPx <= visRightPx) {
+                                        IdleHatch(left = xOf(idleStartSec), right = xOf(first.start))
+                                    }
+                                }
                                 lane.bars.forEach { bar ->
                                     val barLeftSec = maxOf(bar.start, t0)
                                     val barLeftPx = ((barLeftSec - t0) / 86_400f) * dayPxFloat
@@ -485,6 +497,17 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
                     }
                 }
             }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CalendarLegendItem(stringResource(R.string.legend_builder), pal.barPrimary.first.copy(alpha = 0.45f), pal.barPrimary.first)
+            CalendarLegendItem(stringResource(R.string.legend_lab), pal.barSecondary.first.copy(alpha = 0.45f), pal.barSecondary.first)
+            CalendarLegendItem(stringResource(R.string.legend_next), pal.cardBot, pal.accent.copy(alpha = 0.6f))
+            CalendarLegendItem(stringResource(R.string.legend_offline), sleepBandColor, Color.Transparent)
+            CalendarLegendItem(stringResource(R.string.legend_idle), Color(0x55FF5252), Color(0xAAFF5252))
         }
         Text(
             stringResource(R.string.calendar_sleep_legend),
@@ -581,6 +604,49 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
 
 @Composable
 private fun CalendarSpacer(height: Dp) = androidx.compose.foundation.layout.Spacer(Modifier.height(height))
+
+@Composable
+private fun CalendarLegendItem(label: String, fill: Color, border: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(
+            Modifier
+                .width(16.dp)
+                .height(10.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(fill)
+                .border(BorderStroke(1.dp, border), RoundedCornerShape(3.dp)),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Red diagonal stripes from [left] to [right] indicating idle slot time before the first suggestion. */
+@Composable
+private fun IdleHatch(left: Dp, right: Dp) {
+    val stripe = Color(0x99FF5252)
+    Box(
+        Modifier
+            .offset(x = left, y = 6.dp)
+            .width((right - left).coerceAtLeast(8.dp))
+            .height(LaneHeight - 12.dp)
+            .clip(BarShape)
+            .border(BorderStroke(1.dp, stripe), BarShape)
+            .drawBehind {
+                val step = 10.dp.toPx()
+                val stroke = 1.8.dp.toPx()
+                var x = -size.height
+                while (x < size.width) {
+                    drawLine(stripe, Offset(x, size.height), Offset(x + size.height, 0f), stroke)
+                    x += step
+                }
+            },
+    )
+}
 
 @Composable
 private fun CalendarBar(bar: Bar, style: CalendarBarStyle, now: Long, dayUnit: String, left: Dp, right: Dp, onClick: () -> Unit) {

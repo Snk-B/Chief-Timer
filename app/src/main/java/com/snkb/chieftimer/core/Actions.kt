@@ -9,6 +9,7 @@ object WidgetActions {
     const val HELPER = "helper"
     const val ADD_BOOST = "add"
     const val UNDO_BOOST = "undo"
+    const val OPEN = "open"
 
     /**
      * Green `+` / gold `H` on a row. `+` links the category's helper to [jobKey], moving it off any
@@ -68,6 +69,7 @@ object WidgetActions {
             }
             ADD_BOOST -> "${boostName(arg)} +1 h" + if (after.boosts.size == before.boosts.size) " (ignored)" else ""
             UNDO_BOOST -> "${boostName(arg)} undo" + if (after.boosts == before.boosts) " (nothing to undo)" else ""
+            OPEN -> "Opened Chief Timer"
             else -> "Unknown tap $action/$arg"
         }
     }
@@ -78,6 +80,7 @@ object WidgetActions {
         BoostType.STUDY_SOUP.name -> "Study Soup"
         BoostType.RESEARCH_POTION.name -> "Research potion"
         BoostType.PET_POTION.name -> "Pet potion"
+        BoostType.CLOCK_TOWER_POTION.name -> "Clock Tower potion"
         else -> arg
     }
 }

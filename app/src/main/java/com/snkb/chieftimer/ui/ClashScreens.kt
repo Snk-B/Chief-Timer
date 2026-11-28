@@ -74,9 +74,11 @@ internal fun EventsPage(now: Long) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            EventsStore.load(context)
-            ClashKingDatesStore.load(context)
+        if (EventsStore.updatedAt == 0L && ClashKingDatesStore.updatedAt == 0L) {
+            withContext(Dispatchers.IO) {
+                EventsStore.load(context)
+                ClashKingDatesStore.load(context)
+            }
         }
     }
     val config = EventsStore.config

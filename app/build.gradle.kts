@@ -30,11 +30,11 @@ android {
         targetSdk = 37
         // GitHub Actions passes the next release number (-PappVersionName=2.4 -PappVersionCode=204, from the
         // newest CT tag), so dev and release builds count upward together. The values below are only used
-        // Releases are named CT<versionName> (CT2.4 ... CT3.0, CT3.1).
-        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 30100
-        versionName = (findProperty("appVersionName") as String?) ?: "3.1"
-        // Shown in crash reports (crash/CrashReporter.kt). R8 is off in every build (see release below).
-        manifestPlaceholders["r8"] = "off"
+        // Releases are named CT<versionName> (CT2.4 ... CT3.1, CT4.1).
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 40100
+        versionName = (findProperty("appVersionName") as String?) ?: "4.1"
+        // Shown in crash reports (crash/CrashReporter.kt). R8 runs without obfuscation (-dontobfuscate).
+        manifestPlaceholders["r8"] = "on (no-obfuscate)"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -64,12 +64,10 @@ android {
         release {
             // Without keystore.properties Gradle builds app-release-unsigned.apk, which phones refuse to install.
             signingConfig = signingConfigs.findByName("release")
-            // R8 is OFF on purpose: 1.0.1's R8 build crashed at start-up on Android 10
-            // with IllegalAccessError (a merged Kotlin class could no longer reach a package-private
-            // one). The app goes to many different phones, so no code shrinking or renaming.
-            // Resource shrinking needs R8 code shrinking, so it is off too.
+            // R8 shrinking & Compose/lambda optimization are enabled with -dontobfuscate + -dontrepackage
+            // in keepRules/rules.keep, keeping stack traces readable and avoiding cross-package access issues.
             optimization {
-                enable = false
+                enable = true
             }
         }
     }
@@ -104,7 +102,7 @@ dependencies {
 }
 /**
  * `./gradlew archiveRelease` = assembleRelease, then copies app-release.apk to ChiefTimer-<version>.apk
- * in the project root. R8 is off, so there is no mapping file: crash reports are readable as-is.
+ * in the project root. R8 runs with -dontobfuscate, so stack traces remain readable as-is.
  */
 abstract class ArchiveReleaseTask : DefaultTask() {
     @get:InputFile abstract val apk: RegularFileProperty

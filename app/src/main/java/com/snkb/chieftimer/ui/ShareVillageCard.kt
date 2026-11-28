@@ -12,8 +12,10 @@ import android.graphics.Typeface
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.snkb.chieftimer.R
+import com.snkb.chieftimer.core.ClockTowerData
 import com.snkb.chieftimer.core.Countdown
 import com.snkb.chieftimer.core.RoadToMax
+import com.snkb.chieftimer.core.VillageCollection
 import com.snkb.chieftimer.locale.LanguageManager
 import com.snkb.chieftimer.ui.theme.Chief3DPalette
 import com.snkb.chieftimer.widget.WidgetIcons
@@ -31,10 +33,22 @@ internal suspend fun shareVillageCard(
     builders: Int,
     doneFraction: Double?,
     pal: Chief3DPalette,
+    collection: VillageCollection = VillageCollection(),
+    clockTowerLevel: Int? = null,
 ) {
     val uri = withContext(Dispatchers.IO) {
         val lctx = LanguageManager.wrap(context)
-        val bmp = renderVillageCardBitmap(context, lctx, playerName, road, builders.coerceAtLeast(1), doneFraction, pal)
+        val bmp = renderVillageCardBitmap(
+            context,
+            lctx,
+            playerName,
+            road,
+            builders.coerceAtLeast(1),
+            doneFraction,
+            pal,
+            collection,
+            clockTowerLevel,
+        )
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         val file = File(dir, "chief_timer_village.png")
         FileOutputStream(file).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 96, out) }
@@ -49,6 +63,18 @@ internal suspend fun shareVillageCard(
     context.startActivity(Intent.createChooser(intent, context.getString(R.string.road_share_card)))
 }
 
+private val GEM_MINE_DAILY_RATES = listOf(2.16, 2.40, 2.64, 2.88, 3.12, 3.36, 3.84, 4.32, 4.80, 5.04)
+
+private fun estimateGemsPerMonth(collection: VillageCollection, clockTowerLevel: Int?): Int {
+    val lvl = collection.gemMineLevel?.takeIf { it > 0 }?.coerceIn(1, GEM_MINE_DAILY_RATES.size) ?: return 0
+    val baseRate = GEM_MINE_DAILY_RATES[lvl - 1]
+    val ctLvl = clockTowerLevel?.takeIf { it > 0 }
+    val ctBonus = if (ctLvl != null) {
+        ClockTowerData.timeSavedSec(ClockTowerData.durationSecForLevel(ctLvl)) / 86_400.0
+    } else 0.0
+    return Math.round(baseRate * (1.0 + ctBonus) * 30.0).toInt()
+}
+
 private fun renderVillageCardBitmap(
     context: Context,
     lctx: Context,
@@ -57,9 +83,11 @@ private fun renderVillageCardBitmap(
     builders: Int,
     doneFraction: Double?,
     pal: Chief3DPalette,
+    collection: VillageCollection = VillageCollection(),
+    clockTowerLevel: Int? = null,
 ): Bitmap {
     val w = 1080
-    val h = 1280
+    val h = 1336
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val tf = runCatching { ResourcesCompat.getFont(context, R.font.lilita_one) }.getOrNull() ?: Typeface.DEFAULT_BOLD
@@ -190,19 +218,25 @@ private fun renderVillageCardBitmap(
         val d = sec / 86_400
         return if (d >= 1) String.format(Locale.US, "%,d %s", d, dayUnit) else Countdown.text(sec, dayUnit)
     }
-    val summaryRect = RectF(108f, 948f, w - 108f, 1110f)
+    val summaryRect = RectF(108f, 948f, w - 108f, 1172f)
     c.drawRoundRect(summaryRect, 24f, 24f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = barBg })
     c.drawRoundRect(summaryRect, 24f, 24f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = borderCol })
     c.drawText(
         "${lctx.getString(R.string.road_builders_x, builders)}: ${fmt(road.builderSeconds(builders))}",
-        summaryRect.left + 28f, summaryRect.top + 64f, textPaint(30f, android.graphics.Color.WHITE),
+        summaryRect.left + 28f, summaryRect.top + 62f, textPaint(30f, android.graphics.Color.WHITE),
     )
     c.drawText(
         "${lctx.getString(R.string.road_lab)}: ${fmt(road.lab.seconds)}  ·  ${lctx.getString(R.string.road_pets)}: ${fmt(road.pets.seconds)}",
-        summaryRect.left + 28f, summaryRect.top + 122f, textPaint(28f, 0xFFDAD4C8.toInt()),
+        summaryRect.left + 28f, summaryRect.top + 118f, textPaint(28f, 0xFFDAD4C8.toInt()),
+    )
+    val gemsPerMonth = estimateGemsPerMonth(collection, clockTowerLevel)
+    val vaultLine = lctx.getString(R.string.share_vault_line, collection.skinCount, collection.sceneryCount, gemsPerMonth)
+    c.drawText(
+        vaultLine,
+        summaryRect.left + 28f, summaryRect.top + 174f, textPaint(26f, accentCol),
     )
 
     // Watermark
-    drawOutlined("Chief Timer", w / 2f, h - 86f, 30f, accentCol, Paint.Align.CENTER)
+    drawOutlined("Chief Timer", w / 2f, h - 84f, 30f, accentCol, Paint.Align.CENTER)
     return bmp
 }

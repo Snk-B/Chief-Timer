@@ -57,6 +57,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -73,10 +75,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.snkb.chieftimer.R
 import com.snkb.chieftimer.core.BobProgress
+import com.snkb.chieftimer.core.BuilderBaseRoad
 import com.snkb.chieftimer.core.Countdown
 import com.snkb.chieftimer.core.EquipmentHero
 import com.snkb.chieftimer.core.EquipmentItemStatus
 import com.snkb.chieftimer.core.EquipmentOverviewSummary
+import com.snkb.chieftimer.core.GameIds
 import com.snkb.chieftimer.core.GoldPassReduction
 import com.snkb.chieftimer.core.MaxData
 import com.snkb.chieftimer.core.OffenseChecklist
@@ -94,12 +98,15 @@ import com.snkb.chieftimer.core.SpendRecommendation
 import com.snkb.chieftimer.core.StrategyPlanner
 import com.snkb.chieftimer.core.ThReadinessReport
 import com.snkb.chieftimer.core.ThReadinessStatus
+import com.snkb.chieftimer.core.VillageCollection
 import com.snkb.chieftimer.core.VillageExport
 import com.snkb.chieftimer.core.VillageHistory
 import com.snkb.chieftimer.core.WallSimResult
 import com.snkb.chieftimer.data.MaxDataStore
 import com.snkb.chieftimer.data.Names
+import com.snkb.chieftimer.data.QueuedUpgrade
 import com.snkb.chieftimer.data.StateRepository
+import com.snkb.chieftimer.data.UpgradeQueueStore
 import com.snkb.chieftimer.sync.GoldPassStore
 import com.snkb.chieftimer.ui.theme.LocalChiefPalette
 import com.snkb.chieftimer.ui.theme.TavernGold
@@ -153,22 +160,27 @@ private fun writeOreWars(context: Context, wars: Int) {
     context.getSharedPreferences(PREFS_ROAD, Context.MODE_PRIVATE).edit().putInt(KEY_ORE_WARS, wars.coerceIn(0, 3)).apply()
 }
 
+private val LocalRoadOpenGroup = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.MutableState<String?>?> { null }
+
 private data class RoadScreenData(
     val road: RoadToMax,
+    val bbRoad: BuilderBaseRoad?,
     val data: MaxData,
     val spendByResource: Map<Int, List<SpendRecommendation>>,
     val progressDelta: ProgressDelta?,
     val history: VillageHistory?,
     val bob: BobProgress?,
+    val bobPlan: com.snkb.chieftimer.core.BobPlan?,
     val offense: OffenseChecklist,
     val equipment: EquipmentOverviewSummary,
     val readiness: ThReadinessReport,
 )
 
 /**
- * "Road to max" styled across all 4 Chief Timer 3D themes: overall Town Hall banner with share card,
- * local evolution sparkline, Town Hall readiness & equipment overview, filterable search & item grids,
- * "where to spend now" guide, ore farming forecast, and 11 category cards.
+ * "Road to max" styled across all 4 Chief Timer 3D themes: overall Town Hall / Builder Hall banner
+ * with share card, pinned upgrade queue, Village Vault & Gem Factory, local evolution sparkline,
+ * Town Hall readiness & equipment overview, filterable search & item grids, "where to spend now" guide,
+ * ore farming forecast, and Home Village + Builder Base 2.0 category cards.
  */
 @Composable
 internal fun RoadToMaxCard(
@@ -183,24 +195,31 @@ internal fun RoadToMaxCard(
     val scope = rememberCoroutineScope()
     val version = MaxDataStore.version
     val gpVersion = GoldPassStore.version
+    val queueVersion = UpgradeQueueStore.version
     var includeWalls by remember { mutableStateOf(readIncludeWalls(context)) }
     var applyGoldPass by remember { mutableStateOf(readApplyGoldPass(context)) }
+    var villageTab by rememberSaveable { mutableIntStateOf(0) }
     var screenData by remember { mutableStateOf<RoadScreenData?>(null) }
 
     LaunchedEffect(export, version, accountTag) {
         screenData = if (export == null) null else withContext(Dispatchers.Default) {
             val data = MaxDataStore.get(context)
             val road = RoadToMaxCalc.compute(data, export) ?: return@withContext null
+            val bbRoad = RoadToMaxCalc.computeBuilderBase(data, export)
             val names = Names.get(context)
             val spend = StrategyPlanner.topSpendRecommendations(road, data, names)
             val tag = accountTag.ifBlank { export.tag }
+            if (tag.isNotBlank()) {
+                UpgradeQueueStore.reconcileWithExport(context, tag, export)
+            }
             val history = runCatching { StateRepository(context.applicationContext).getVillageHistory(tag) }.getOrNull()
             val delta = history?.delta(daysBack = 30)
             val bob = StrategyPlanner.bobProgress(export, data, names)
+            val bobPlan = com.snkb.chieftimer.core.BobPlanner.compute(data, export)
             val offense = StrategyPlanner.offenseChecklist(road)
             val equipment = StrategyPlanner.equipmentOverview(road, data, names)
             val readiness = StrategyPlanner.thReadinessAnalysis(road)
-            RoadScreenData(road, data, spend, delta, history, bob, offense, equipment, readiness)
+            RoadScreenData(road, bbRoad, data, spend, delta, history, bob, bobPlan, offense, equipment, readiness)
         }
     }
 
@@ -211,27 +230,68 @@ internal fun RoadToMaxCard(
     val road = remember(loaded.road, gp, applyGoldPass) {
         if (applyGoldPass && (gp.builderPercent > 0 || gp.researchPercent > 0)) loaded.road.withGoldPass(gp) else loaded.road
     }
+    val bbRoad = loaded.bbRoad
+    val hasBb = bbRoad != null
+    val effectiveTab = if (villageTab == 1 && hasBb) 1 else 0
     val data = loaded.data
     val doneFraction = road.overallDone(includeWalls)
     val dayUnit = stringResource(R.string.time_day_short)
     val n = builders.coerceAtLeast(1)
     val timed = road.builderWork + road.lab + road.pets
+    val queue = remember(gpTag, queueVersion) {
+        if (gpTag.isBlank()) emptyList() else UpgradeQueueStore.list(context, gpTag)
+    }
+    val pinnedIds = remember(queue) { queue.map { it.id }.toSet() }
     var query by rememberSaveable { mutableStateOf("") }
     var hideMaxed by rememberSaveable { mutableStateOf(false) }
     var sortMode by rememberSaveable { mutableStateOf(RoadItemSort.WORK_LEFT) }
     val gridFilter = remember(hideMaxed, sortMode) { RoadGridFilter(hideMaxed = hideMaxed, sort = sortMode) }
     var selectedId by rememberSaveable { mutableStateOf<Int?>(null) }
-    val selected = selectedId?.let { id -> road.items.firstOrNull { it.id == id } }
+    val selectedEntry = selectedId?.let { id ->
+        if (effectiveTab == 1) {
+            bbRoad?.items?.firstOrNull { it.id == id }?.let { it to true }
+                ?: road.items.firstOrNull { it.id == id }?.let { it to false }
+        } else {
+            road.items.firstOrNull { it.id == id }?.let { it to false }
+                ?: bbRoad?.items?.firstOrNull { it.id == id }?.let { it to true }
+        }
+    }
     var sharingCard by remember { mutableStateOf(false) }
 
     val thBmp = rememberTownHallIcon(road.townHall, 64.dp, minPx = 192)
     fun items(group: Char) = road.items.filter { it.group == group }
+    fun bbItems(group: Char) = bbRoad?.items.orEmpty().filter { it.group == group }
 
+    val openGroup = rememberSaveable(effectiveTab) { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalRoadOpenGroup provides openGroup) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = listPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (hasBb) {
+            item(key = "road_village_switcher") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TavernFilterPill(
+                        label = stringResource(R.string.road_village_home),
+                        selected = effectiveTab == 0,
+                        onClick = { villageTab = 0 },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TavernFilterPill(
+                        label = stringResource(R.string.road_village_bb),
+                        selected = effectiveTab == 1,
+                        onClick = { villageTab = 1 },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        if (effectiveTab == 0) {
         item(key = "road_banner") {
         TavernWoodBanner {
             Row(
@@ -278,7 +338,16 @@ internal fun RoadToMaxCard(
                         sharingCard = true
                         scope.launch {
                             runCatching {
-                                shareVillageCard(context, playerName, road, n, doneFraction, pal)
+                                shareVillageCard(
+                                    context,
+                                    playerName,
+                                    road,
+                                    n,
+                                    doneFraction,
+                                    pal,
+                                    export?.collection ?: VillageCollection(),
+                                    export?.clockTowerLevel,
+                                )
                             }
                             sharingCard = false
                         }
@@ -296,6 +365,19 @@ internal fun RoadToMaxCard(
                 }
             }
         }
+        }
+
+        if (queue.isNotEmpty()) {
+            item(key = "road_queue") {
+                UpgradeQueueCard(
+                    queue = queue,
+                    dayUnit = dayUnit,
+                    onMoveUp = { idx -> UpgradeQueueStore.moveUp(context, gpTag, idx) },
+                    onRemove = { idx -> UpgradeQueueStore.removeAt(context, gpTag, idx) },
+                    onClear = { UpgradeQueueStore.clear(context, gpTag) },
+                    onSelectItem = { selectedId = it },
+                )
+            }
         }
 
         val entries = loaded.history?.entries.orEmpty()
@@ -414,7 +496,7 @@ internal fun RoadToMaxCard(
                     strokeWidth = 4.2f,
                 )
                 if (found.isNotEmpty()) {
-                    ItemGrid(found, data, gridFilter, prefiltered = true, onItem = { selectedId = it.id })
+                    ItemGrid(found, data, gridFilter, prefiltered = true, pinnedIds = pinnedIds, onItem = { selectedId = it.id })
                 }
             }
             }
@@ -425,6 +507,8 @@ internal fun RoadToMaxCard(
             SpendNowCard(
                 recommendations = loaded.spendByResource,
                 dayUnit = dayUnit,
+                accountTag = gpTag,
+                queueVersion = queueVersion,
                 onSelectItem = { selectedId = it },
             )
             }
@@ -597,11 +681,21 @@ internal fun RoadToMaxCard(
         }
         }
 
+        if (export != null) {
+            item(key = "road_vault") {
+                VillageVaultCard(export = export)
+            }
+        }
+
         item(key = "road_readiness") {
             ThReadinessCard(loaded.readiness)
         }
-        loaded.bob?.let { bob ->
-            item(key = "road_bob") { BobTrackerCard(bob) }
+        if (loaded.bobPlan != null) {
+            item(key = "road_bob") { BobPlannerCard(loaded.bobPlan) }
+        } else {
+            loaded.bob?.let { bob ->
+                item(key = "road_bob") { BobTrackerCard(bob) }
+            }
         }
         if (loaded.offense.items.isNotEmpty()) {
             item(key = "road_offense") {
@@ -635,6 +729,7 @@ internal fun RoadToMaxCard(
             items = items('b'),
             data = data,
             filter = gridFilter,
+            pinnedIds = pinnedIds,
             onItem = { selectedId = it.id },
         )
         }
@@ -651,6 +746,7 @@ internal fun RoadToMaxCard(
             items = items('d'),
             data = data,
             filter = gridFilter,
+            pinnedIds = pinnedIds,
             onItem = { selectedId = it.id },
         )
         }
@@ -668,6 +764,7 @@ internal fun RoadToMaxCard(
                 items = items('c'),
                 data = data,
                 filter = gridFilter,
+                pinnedIds = pinnedIds,
                 onItem = { selectedId = it.id },
             )
             }
@@ -686,6 +783,26 @@ internal fun RoadToMaxCard(
                 items = items('t'),
                 data = data,
                 filter = gridFilter,
+                pinnedIds = pinnedIds,
+                onItem = { selectedId = it.id },
+            )
+            }
+        }
+        if (road.items.any { it.group == 'g' }) {
+            item(key = "road_cat_guardians") {
+            CategoryCard(
+                title = stringResource(R.string.road_guardians),
+                buildingId = 107000000,
+                fallbackIconRes = R.drawable.road_builders,
+                done = road.work.guardians.done,
+                seconds = road.guardians.seconds / n,
+                remaining = road.guardians,
+                tone = TavernBarTone.GOLD,
+                dayUnit = dayUnit,
+                items = items('g'),
+                data = data,
+                filter = gridFilter,
+                pinnedIds = pinnedIds,
                 onItem = { selectedId = it.id },
             )
             }
@@ -703,9 +820,10 @@ internal fun RoadToMaxCard(
                 remaining = road.walls,
                 tone = TavernBarTone.GOLD,
                 dayUnit = dayUnit,
-                items = wallItems,
+            items = wallItems,
                 data = data,
                 filter = gridFilter,
+                pinnedIds = pinnedIds,
                 onItem = { selectedId = it.id },
                 extraContent = if (wallItems.any { !it.maxed }) {
                     { WallLootSimulator(road = road, data = data, builderPercent = wallBp) }
@@ -726,6 +844,7 @@ internal fun RoadToMaxCard(
             items = items('h'),
             data = data,
             filter = gridFilter,
+            pinnedIds = pinnedIds,
             onItem = { selectedId = it.id },
         )
         }
@@ -742,6 +861,7 @@ internal fun RoadToMaxCard(
             items = items('l'),
             data = data,
             filter = gridFilter,
+            pinnedIds = pinnedIds,
             onItem = { selectedId = it.id },
         )
         }
@@ -758,6 +878,7 @@ internal fun RoadToMaxCard(
             items = items('x'),
             data = data,
             filter = gridFilter,
+            pinnedIds = pinnedIds,
             onItem = { selectedId = it.id },
         )
         }
@@ -774,6 +895,7 @@ internal fun RoadToMaxCard(
             items = items('m'),
             data = data,
             filter = gridFilter,
+            pinnedIds = pinnedIds,
             onItem = { selectedId = it.id },
         )
         }
@@ -790,6 +912,7 @@ internal fun RoadToMaxCard(
             items = items('e'),
             data = data,
             filter = gridFilter,
+            pinnedIds = pinnedIds,
             onItem = { selectedId = it.id },
         )
         }
@@ -806,6 +929,7 @@ internal fun RoadToMaxCard(
             items = items('p'),
             data = data,
             filter = gridFilter,
+            pinnedIds = pinnedIds,
             onItem = { selectedId = it.id },
         )
         }
@@ -818,10 +942,449 @@ internal fun RoadToMaxCard(
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         }
+        } else if (bbRoad != null) {
+        val bbBuilders = if (export?.ownedLevels?.containsKey(1000047) == true || bbRoad.builderHall >= 6) 2 else 1
+        val bbAllTotals = bbRoad.masterBuilderWork + bbRoad.starLab
+        item(key = "bb_banner") {
+            val bhBmp = rememberGameIcon(GameIds.BUILDER_HALL, bbRoad.builderHall, 58.dp, minPx = 192)
+            TavernWoodBanner {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (bhBmp != null) {
+                        Image(
+                            bitmap = bhBmp,
+                            contentDescription = null,
+                            filterQuality = FilterQuality.High,
+                            modifier = Modifier.size(58.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ClashOutlinedText(
+                            text = stringResource(R.string.road_bb_title, bbRoad.builderHall),
+                            fontSize = 18.sp,
+                            color = Color.White,
+                            strokeWidth = 5f,
+                            maxLines = 2,
+                        )
+                    }
+                    ClashOutlinedText(
+                        text = percentText(bbRoad.overallDone),
+                        fontSize = 22.sp,
+                        color = pal.accentLight,
+                        strokeWidth = 5.5f,
+                        tabularNums = true,
+                    )
+                }
+                TavernWavyTubeBar(
+                    progress = (bbRoad.overallDone ?: 1.0).toFloat(),
+                    tone = TavernBarTone.GOLD,
+                )
+            }
+        }
+
+        if (queue.isNotEmpty()) {
+            item(key = "road_queue") {
+                UpgradeQueueCard(
+                    queue = queue,
+                    dayUnit = dayUnit,
+                    onMoveUp = { idx -> UpgradeQueueStore.moveUp(context, gpTag, idx) },
+                    onRemove = { idx -> UpgradeQueueStore.removeAt(context, gpTag, idx) },
+                    onClear = { UpgradeQueueStore.clear(context, gpTag) },
+                    onSelectItem = { selectedId = it },
+                )
+            }
+        }
+
+        item(key = "road_search_bar") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.road_search_hint)) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        Text(
+                            "✕",
+                            color = pal.accentLight,
+                            modifier = Modifier.clickable { query = "" }.padding(12.dp),
+                        )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = pal.cardBot,
+                    unfocusedContainerColor = pal.cardTop,
+                    focusedBorderColor = pal.accent,
+                    unfocusedBorderColor = pal.cardBorder,
+                    cursorColor = pal.accentLight,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            )
+        }
+
+        item(key = "road_filter_pills") {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TavernFilterPill(
+                    label = stringResource(R.string.road_filter_hide_maxed),
+                    selected = hideMaxed,
+                    onClick = { hideMaxed = !hideMaxed },
+                )
+                TavernFilterPill(
+                    label = stringResource(R.string.road_sort_left),
+                    selected = sortMode == RoadItemSort.WORK_LEFT,
+                    onClick = { sortMode = RoadItemSort.WORK_LEFT },
+                )
+                TavernFilterPill(
+                    label = stringResource(R.string.road_sort_lowest),
+                    selected = sortMode == RoadItemSort.LOWEST_LEVEL,
+                    onClick = { sortMode = RoadItemSort.LOWEST_LEVEL },
+                )
+                TavernFilterPill(
+                    label = stringResource(R.string.road_sort_fastest),
+                    selected = sortMode == RoadItemSort.FASTEST,
+                    onClick = { sortMode = RoadItemSort.FASTEST },
+                )
+            }
+        }
+
+        val bbQuery = query.trim()
+        if (bbQuery.isNotEmpty()) {
+            item(key = "bb_search_results") {
+                val found = remember(bbQuery, bbRoad.items, data, gridFilter) {
+                    val matched = bbRoad.items.filter { it.name?.contains(bbQuery, ignoreCase = true) == true }
+                    StrategyPlanner.filterAndSortRoadItems(matched, data, gridFilter)
+                }
+                TavernStoneCard {
+                    ClashOutlinedText(
+                        text = if (found.isEmpty()) stringResource(R.string.road_search_none)
+                        else stringResource(R.string.road_search_results, found.size),
+                        fontSize = 16.sp,
+                        color = pal.accentLight,
+                        strokeWidth = 4.2f,
+                    )
+                    if (found.isNotEmpty()) {
+                        ItemGrid(found, data, gridFilter, prefiltered = true, pinnedIds = pinnedIds, onItem = { selectedId = it.id })
+                    }
+                }
+            }
+        }
+
+        item(key = "bb_time_left") {
+            TavernStoneCard {
+                ClashOutlinedText(
+                    text = stringResource(R.string.road_time_left),
+                    fontSize = 17.sp,
+                    color = pal.accent,
+                    strokeWidth = 4.5f,
+                )
+                RoadRow(
+                    label = stringResource(R.string.road_bb_master_builders, bbBuilders),
+                    value = formatDuration(bbRoad.builderSeconds(bbBuilders), dayUnit),
+                    detail = if (bbBuilders > 1 && bbRoad.masterBuilderWork.seconds > 0) {
+                        stringResource(R.string.road_builders_work, bbBuilders, formatDuration(bbRoad.masterBuilderWork.seconds, dayUnit))
+                    } else null,
+                    buildingId = 1000047,
+                    iconRes = R.drawable.road_builders,
+                )
+                RoadRow(
+                    label = stringResource(R.string.road_bb_star_lab),
+                    value = formatDuration(bbRoad.starLab.seconds, dayUnit),
+                    buildingId = 1000046,
+                    iconRes = R.drawable.road_lab,
+                )
+            }
+        }
+
+        item(key = "bb_resources_left") {
+            TavernStoneCard {
+                ClashOutlinedText(
+                    text = stringResource(R.string.road_resources_left),
+                    fontSize = 17.sp,
+                    color = pal.accent,
+                    strokeWidth = 4.5f,
+                )
+                RoadRow(stringResource(R.string.resource_builder_gold), compact(bbAllTotals.builderGold), iconRes = R.drawable.road_gold)
+                RoadRow(stringResource(R.string.resource_builder_elixir), compact(bbAllTotals.builderElixir), iconRes = R.drawable.road_elixir)
+            }
+        }
+
+        if (bbRoad.wallLevels.max > 0L) {
+            item(key = "bb_walls") {
+                val wallPct = ((bbRoad.wallLevels.done ?: 1.0) * 100).toInt().coerceIn(0, 100)
+                val wallBmp = rememberGameIcon(GameIds.BB_WALL, null, 36.dp)
+                TavernStoneCard {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        TavernIconFrame(size = 42.dp) {
+                            if (wallBmp != null) {
+                                Image(wallBmp, contentDescription = null, filterQuality = FilterQuality.High, modifier = Modifier.size(32.dp))
+                            } else {
+                                Image(painterResource(R.drawable.road_gold), contentDescription = null, modifier = Modifier.size(30.dp))
+                            }
+                        }
+                        Text(
+                            text = stringResource(
+                                R.string.road_bb_walls,
+                                bbRoad.wallLevels.have.toInt(),
+                                bbRoad.wallLevels.max.toInt(),
+                                wallPct,
+                            ),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    TavernWavyTubeBar(
+                        progress = (bbRoad.wallLevels.done ?: 1.0).toFloat(),
+                        tone = TavernBarTone.GOLD,
+                    )
+                }
+            }
+        }
+
+        item(key = "bb_cat_buildings") {
+            CategoryCard(
+                title = stringResource(R.string.road_bb_buildings),
+                buildingId = GameIds.BUILDER_HALL,
+                fallbackIconRes = R.drawable.road_builders,
+                done = bbRoad.work.buildings.done,
+                seconds = bbRoad.buildings.seconds / bbBuilders,
+                remaining = bbRoad.buildings,
+                tone = TavernBarTone.GREEN,
+                dayUnit = dayUnit,
+                items = bbItems('b'),
+                data = data,
+                filter = gridFilter,
+                pinnedIds = pinnedIds,
+                onItem = { selectedId = it.id },
+            )
+        }
+        item(key = "bb_cat_defences") {
+            CategoryCard(
+                title = stringResource(R.string.road_bb_defences),
+                buildingId = 1000041,
+                fallbackIconRes = R.drawable.road_builders,
+                done = bbRoad.work.defences.done,
+                seconds = bbRoad.defences.seconds / bbBuilders,
+                remaining = bbRoad.defences,
+                tone = TavernBarTone.GREEN,
+                dayUnit = dayUnit,
+                items = bbItems('d'),
+                data = data,
+                filter = gridFilter,
+                pinnedIds = pinnedIds,
+                onItem = { selectedId = it.id },
+            )
+        }
+        if (bbItems('t').isNotEmpty()) {
+            item(key = "bb_cat_traps") {
+                CategoryCard(
+                    title = stringResource(R.string.road_bb_traps),
+                    buildingId = 12000000,
+                    fallbackIconRes = R.drawable.road_builders,
+                    done = bbRoad.work.traps.done,
+                    seconds = bbRoad.traps.seconds / bbBuilders,
+                    remaining = bbRoad.traps,
+                    tone = TavernBarTone.GREEN,
+                    dayUnit = dayUnit,
+                    items = bbItems('t'),
+                    data = data,
+                    filter = gridFilter,
+                    pinnedIds = pinnedIds,
+                    onItem = { selectedId = it.id },
+                )
+            }
+        }
+        if (bbItems('h').isNotEmpty()) {
+            item(key = "bb_cat_heroes") {
+                CategoryCard(
+                    title = stringResource(R.string.road_bb_heroes),
+                    buildingId = 28000005,
+                    fallbackIconRes = R.drawable.road_dark_elixir,
+                    done = bbRoad.work.heroes.done,
+                    seconds = maxOf(bbRoad.heroes.seconds / bbBuilders, bbRoad.longestHeroSeconds),
+                    remaining = bbRoad.heroes,
+                    tone = TavernBarTone.GOLD,
+                    dayUnit = dayUnit,
+                    items = bbItems('h'),
+                    data = data,
+                    filter = gridFilter,
+                    pinnedIds = pinnedIds,
+                    onItem = { selectedId = it.id },
+                )
+            }
+        }
+        if (bbItems('l').isNotEmpty()) {
+            item(key = "bb_cat_troops") {
+                CategoryCard(
+                    title = stringResource(R.string.road_bb_troops),
+                    buildingId = 1000046,
+                    fallbackIconRes = R.drawable.road_lab,
+                    done = bbRoad.work.starLab.done,
+                    seconds = bbRoad.starLab.seconds,
+                    remaining = bbRoad.starLab,
+                    tone = TavernBarTone.ELIXIR,
+                    dayUnit = dayUnit,
+                    items = bbItems('l'),
+                    data = data,
+                    filter = gridFilter,
+                    pinnedIds = pinnedIds,
+                    onItem = { selectedId = it.id },
+                )
+            }
+        }
+        item(key = "bb_footer_note") {
+            Text(
+                stringResource(R.string.road_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        }
+    }
     }
 
-    if (selected != null) {
-        ItemSheet(selected, data, road.townHall, dayUnit) { selectedId = null }
+    if (selectedEntry != null) {
+        val (selectedItem, isBbSelected) = selectedEntry
+        val sheetTh = if (isBbSelected) bbRoad?.builderHall ?: road.townHall else road.townHall
+        ItemSheet(
+            item = selectedItem,
+            data = data,
+            townHall = sheetTh,
+            dayUnit = dayUnit,
+            isBuilderBase = isBbSelected,
+            accountTag = gpTag,
+            queueVersion = queueVersion,
+        ) { selectedId = null }
+    }
+}
+
+@Composable
+private fun UpgradeQueueCard(
+    queue: List<QueuedUpgrade>,
+    dayUnit: String,
+    onMoveUp: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onClear: () -> Unit,
+    onSelectItem: (Int) -> Unit,
+) {
+    val pal = LocalChiefPalette.current
+    TavernStoneCard(contentPadding = PaddingValues(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ClashOutlinedText(
+                    text = stringResource(R.string.queue_title, queue.size),
+                    fontSize = 16.sp,
+                    color = pal.accentLight,
+                    strokeWidth = 4.2f,
+                )
+                Text(
+                    text = stringResource(R.string.queue_subtitle),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = stringResource(R.string.queue_clear),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = pal.accentLight,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(pal.barTrackBg)
+                    .border(1.dp, pal.barTrackRim, RoundedCornerShape(8.dp))
+                    .clickable(onClick = onClear)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        }
+        queue.forEachIndexed { index, q ->
+            val bmp = rememberGameIcon(q.id, q.targetLevel, 36.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(pal.barTrackBg)
+                    .border(1.dp, pal.barTrackRim, RoundedCornerShape(10.dp))
+                    .clickable { onSelectItem(q.id) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TavernIconFrame(size = 38.dp) {
+                    if (bmp != null) {
+                        Image(bmp, contentDescription = null, filterQuality = FilterQuality.High, modifier = Modifier.size(30.dp))
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "${q.name} ➛ ${q.targetLevel}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (q.seconds > 0L) {
+                            Text(
+                                text = formatDuration(q.seconds, dayUnit),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (q.cost > 0L) {
+                            val resIcon = when (q.resource) {
+                                1, 5 -> R.drawable.road_elixir
+                                2 -> R.drawable.road_dark_elixir
+                                else -> R.drawable.road_gold
+                            }
+                            RoadCostChip(resIcon, q.cost)
+                        }
+                    }
+                }
+                if (index > 0) {
+                    Text(
+                        text = "↑",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = pal.accentLight,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onMoveUp(index) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
+                Text(
+                    text = "✕",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onRemove(index) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
+        }
     }
 }
 
@@ -829,8 +1392,11 @@ internal fun RoadToMaxCard(
 private fun SpendNowCard(
     recommendations: Map<Int, List<SpendRecommendation>>,
     dayUnit: String,
+    accountTag: String,
+    queueVersion: Int,
     onSelectItem: (Int) -> Unit,
 ) {
+    val context = LocalContext.current
     val pal = LocalChiefPalette.current
     var open by rememberSaveable { mutableStateOf(false) }
     var resTab by rememberSaveable { mutableIntStateOf(0) }
@@ -893,6 +1459,9 @@ private fun SpendNowCard(
                         }
                         activeList.forEach { rec ->
                             val bmp = rememberGameIcon(rec.id, rec.nextLevel, 36.dp)
+                            val pinned = remember(queueVersion, accountTag, rec.id, rec.nextLevel) {
+                                accountTag.isNotBlank() && UpgradeQueueStore.isPinned(context, accountTag, rec.id, rec.nextLevel)
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -902,7 +1471,7 @@ private fun SpendNowCard(
                                     .clickable { onSelectItem(rec.id) }
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 TavernIconFrame(size = 38.dp) {
                                     if (bmp != null) Image(bmp, null, filterQuality = FilterQuality.High, modifier = Modifier.size(30.dp))
@@ -924,6 +1493,32 @@ private fun SpendNowCard(
                                     }
                                 }
                                 RoadCostChip(iconRes, rec.cost)
+                                if (accountTag.isNotBlank()) {
+                                    Text(
+                                        text = if (pinned) "✓" else "+",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = if (pinned) pal.pillActiveText else pal.accentLight,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (pinned) pal.pillActiveTop else pal.cardTop)
+                                            .border(1.dp, if (pinned) pal.accentLight else pal.cardBorder, RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                UpgradeQueueStore.togglePin(
+                                                    context,
+                                                    accountTag,
+                                                    QueuedUpgrade(
+                                                        id = rec.id,
+                                                        targetLevel = rec.nextLevel,
+                                                        name = rec.name,
+                                                        cost = rec.cost,
+                                                        resource = rec.resource,
+                                                        seconds = rec.seconds,
+                                                    ),
+                                                )
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1433,12 +2028,15 @@ private fun CategoryCard(
     items: List<RoadItem> = emptyList(),
     data: MaxData = MaxData.EMPTY,
     filter: RoadGridFilter = RoadGridFilter(),
+    pinnedIds: Set<Int> = emptySet(),
     onItem: (RoadItem) -> Unit = {},
     extraContent: (@Composable () -> Unit)? = null,
 ) {
     val pal = LocalChiefPalette.current
     val icon = rememberGameIcon(buildingId, null, 40.dp, minPx = 128)
-    var open by rememberSaveable(title) { mutableStateOf(false) }
+    val group = LocalRoadOpenGroup.current
+    var ownOpen by rememberSaveable(title) { mutableStateOf(false) }
+    val open = if (group != null) group.value == title else ownOpen
 
     TavernStoneCard(
         contentPadding = PaddingValues(0.dp),
@@ -1447,7 +2045,19 @@ private fun CategoryCard(
         Column(
             Modifier
                 .fillMaxWidth()
-                .then(if (items.isNotEmpty()) Modifier.clickable { open = !open } else Modifier)
+                .then(
+                    if (items.isNotEmpty()) {
+                        Modifier.clickable {
+                            if (group != null) {
+                                group.value = if (open) null else title
+                            } else {
+                                ownOpen = !open
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1535,9 +2145,12 @@ private fun CategoryCard(
                     RoadCostChip(R.drawable.road_gold, remaining.gold)
                     RoadCostChip(R.drawable.road_elixir, remaining.elixir)
                     RoadCostChip(R.drawable.road_dark_elixir, remaining.darkElixir)
+                    RoadCostChip(R.drawable.road_gold, remaining.builderGold)
+                    RoadCostChip(R.drawable.road_elixir, remaining.builderElixir)
                     RoadGoldOrElixirChip(remaining.goldOrElixir)
                     RoadOreChips(remaining)
                     if (remaining.gold + remaining.elixir + remaining.darkElixir + remaining.goldOrElixir +
+                        remaining.builderGold + remaining.builderElixir +
                         remaining.shinyOre + remaining.glowyOre + remaining.starryOre == 0L
                     ) {
                         Text("—", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1547,7 +2160,7 @@ private fun CategoryCard(
             AnimatedVisibility(open && items.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     extraContent?.invoke()
-                    ItemGrid(items, data, filter, onItem = onItem)
+                    ItemGrid(items, data, filter, pinnedIds = pinnedIds, onItem = onItem)
                 }
             }
         }
@@ -1602,6 +2215,7 @@ private fun ItemGrid(
     data: MaxData,
     filter: RoadGridFilter,
     prefiltered: Boolean = false,
+    pinnedIds: Set<Int> = emptySet(),
     onItem: (RoadItem) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1623,6 +2237,7 @@ private fun ItemGrid(
         val gap = 8.dp
         val columns = ((maxWidth + gap) / (58.dp + gap)).toInt().coerceAtLeast(1)
         val tile = (maxWidth - gap * (columns - 1)) / columns
+        val lockedColorFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
         FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(gap),
@@ -1630,13 +2245,20 @@ private fun ItemGrid(
         ) {
             for (item in sorted) {
                 val picture = rememberGameIcon(item.id, item.lowest.coerceAtLeast(1), tile, minPx = 96)
-                val edge = if (item.maxed) pal.accent else pal.cardBorder
+                // Not unlocked yet (no copy at level 1 or more): shown in black and white.
+                val locked = item.levels.all { it == 0 }
+                val isPinnedItem = item.id in pinnedIds
+                val edge = when {
+                    isPinnedItem -> pal.accentLight
+                    item.maxed -> pal.accent
+                    else -> pal.cardBorder
+                }
                 Box(
                     Modifier
                         .size(tile)
                         .clip(RoundedCornerShape(12.dp))
                         .background(pal.barTrackBg)
-                        .border(1.5.dp, edge, RoundedCornerShape(12.dp))
+                        .border(if (isPinnedItem) 2.dp else 1.5.dp, edge, RoundedCornerShape(12.dp))
                         .clickable { onItem(item) },
                 ) {
                     if (picture != null) {
@@ -1644,6 +2266,8 @@ private fun ItemGrid(
                             bitmap = picture,
                             contentDescription = item.name,
                             filterQuality = FilterQuality.High,
+                            alpha = if (locked) 0.7f else 1f,
+                            colorFilter = if (locked) lockedColorFilter else null,
                             modifier = Modifier.fillMaxSize().padding(4.dp),
                         )
                     }
@@ -1695,15 +2319,24 @@ private fun ItemGrid(
     }
 }
 
-/** Bottom sheet with per-item remaining levels, copies, builder time, cost/ore chips, and equipment ore forecast. */
+/** Bottom sheet with per-item remaining levels, copies, builder time, cost/ore chips, pin-to-queue, and equipment ore forecast. */
 @Composable
-private fun ItemSheet(item: RoadItem, data: MaxData, townHall: Int, dayUnit: String, onClose: () -> Unit) {
+private fun ItemSheet(
+    item: RoadItem,
+    data: MaxData,
+    townHall: Int,
+    dayUnit: String,
+    isBuilderBase: Boolean = false,
+    accountTag: String = "",
+    queueVersion: Int = 0,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val pal = LocalChiefPalette.current
     val steps = data.items[item.id]?.steps.orEmpty()
-    val left = remember(item, data) {
+    val floor = if (item.group in setOf('l', 'x', 'm', 'e') || (isBuilderBase && item.group == 'h')) 1 else 0
+    val left = remember(item, data, floor) {
         var t = RoadTotals()
-        val floor = if (item.group in setOf('l', 'x', 'm', 'e')) 1 else 0
         for (level in item.levels) {
             for (i in level.coerceAtLeast(floor) until item.maxLevel) {
                 steps.getOrNull(i)?.let { t = t.add(it) }
@@ -1711,6 +2344,9 @@ private fun ItemSheet(item: RoadItem, data: MaxData, townHall: Int, dayUnit: Str
         }
         t
     }
+    val nextIdx = item.lowest.coerceAtLeast(floor)
+    val nextStep = if (!item.maxed && nextIdx < item.maxLevel) steps.getOrNull(nextIdx) else null
+    val targetLevel = nextIdx + 1
     val picture = rememberGameIcon(item.id, item.lowest.coerceAtLeast(1), 72.dp, minPx = 160)
     ModalBottomSheet(
         onDismissRequest = onClose,
@@ -1718,6 +2354,8 @@ private fun ItemSheet(item: RoadItem, data: MaxData, townHall: Int, dayUnit: Str
         containerColor = pal.cardBot,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
+        val sheetNames = remember { Names.get(context) }
+        val itemTitle = craftedItemTitle(item, sheetNames)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1730,10 +2368,9 @@ private fun ItemSheet(item: RoadItem, data: MaxData, townHall: Int, dayUnit: Str
                         Spacer(Modifier.size(64.dp))
                     }
                 }
-                val sheetNames = remember { Names.get(context) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     ClashOutlinedText(
-                        text = craftedItemTitle(item, sheetNames),
+                        text = itemTitle,
                         fontSize = 19.sp,
                         color = Color.White,
                         strokeWidth = 4.8f,
@@ -1777,8 +2414,41 @@ private fun ItemSheet(item: RoadItem, data: MaxData, townHall: Int, dayUnit: Str
                 RoadCostChip(R.drawable.road_gold, left.gold)
                 RoadCostChip(R.drawable.road_elixir, left.elixir)
                 RoadCostChip(R.drawable.road_dark_elixir, left.darkElixir)
+                RoadCostChip(R.drawable.road_gold, left.builderGold)
+                RoadCostChip(R.drawable.road_elixir, left.builderElixir)
                 RoadGoldOrElixirChip(left.goldOrElixir)
                 RoadOreChips(left)
+            }
+            if (nextStep != null && accountTag.isNotBlank()) {
+                val isPinned = remember(queueVersion, accountTag, item.id, targetLevel) {
+                    UpgradeQueueStore.isPinned(context, accountTag, item.id, targetLevel)
+                }
+                Clash3DButton(
+                    onClick = {
+                        UpgradeQueueStore.togglePin(
+                            context,
+                            accountTag,
+                            QueuedUpgrade(
+                                id = item.id,
+                                targetLevel = targetLevel,
+                                name = itemTitle,
+                                cost = nextStep.cost,
+                                resource = nextStep.resource,
+                                seconds = nextStep.seconds,
+                            ),
+                        )
+                    },
+                    style = if (isPinned) ClashButtonStyle.STONE else ClashButtonStyle.GOLD,
+                    minHeight = 40.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    ClashOutlinedText(
+                        text = stringResource(if (isPinned) R.string.queue_unpin else R.string.queue_pin),
+                        fontSize = 14.sp,
+                        color = Color.White,
+                        strokeWidth = 4f,
+                    )
+                }
             }
             if (item.group == 'e' && !item.maxed && (left.shinyOre + left.glowyOre + left.starryOre) > 0L) {
                 HorizontalDivider(color = pal.barTrackRim.copy(alpha = 0.65f))

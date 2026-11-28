@@ -50,6 +50,22 @@ data class Job(
 
 data class Helper(val dataId: Int, val level: Int, val cooldown: Long)
 
+/** Extra collectibles, obstacle spawn cap metrics, Gem Mine level & BB walls parsed from the export JSON. */
+data class VillageCollection(
+    val hasGemBox: Boolean = false,
+    val homeObstacleCount: Int = 0,
+    val bbObstacleCount: Int = 0,
+    val distinctObstacleTypes: Int = 0,
+    val decoCount: Int = 0,
+    val skinCount: Int = 0,
+    val sceneryCount: Int = 0,
+    val housePartCount: Int = 0,
+    val gemMineLevel: Int? = null,
+    val bbWallLevels: List<Int> = emptyList(),
+) {
+    val isObstacleSpawnBlocked: Boolean get() = homeObstacleCount >= GameIds.HOME_OBSTACLE_SPAWN_CAP
+}
+
 data class VillageExport(
     val tag: String,
     /** UNIX seconds when the export was copied — T0 for the timer engine. */
@@ -92,6 +108,16 @@ data class VillageExport(
     val upgradingLevels: Map<Int, List<Int>> = emptyMap(),
     /** Number of Home Village buildings with `gear_up > 0` completed (Cannon, Archer Tower, Mortar; max 3). */
     val gearUpCount: Int = 0,
+    /** Home-village building data IDs carrying a truthy/positive `gear_up` flag (Cannon, Archer Tower, Mortar). */
+    val gearedUp: Set<Int> = emptySet(),
+    /** Collectibles, obstacles, Gem Box & Gem Mine metadata extracted from the export. */
+    val collection: VillageCollection = VillageCollection(),
+    /** The village has a Star Laboratory (listed in `buildings2`, or the export has Builder Base troops). */
+    val hasStarLab: Boolean = false,
+    /** Star Laboratory level when `buildings2` lists it. */
+    val starLabLevel: Int? = null,
+    /** Home village Laboratory level when `buildings` lists it. */
+    val labLevel: Int? = null,
 ) {
     /** Builders derived from the export: huts + B.O.B. Null if no huts were found. */
     val derivedTotalBuilders: Int?

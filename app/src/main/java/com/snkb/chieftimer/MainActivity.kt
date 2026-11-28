@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
             ChiefTimerTheme(themeKey = rootSettings.effectiveAppTheme) {
                 var splash by rememberSaveable { mutableStateOf(playSplash) }
                 Box(Modifier.fillMaxSize()) {
-                    ChiefTimerApp()
+                    ChiefTimerApp(repo = rootRepo, externalBusy = externalSyncBusy.value)
                     AnimatedVisibility(
                         visible = splash,
                         exit = fadeOut(tween(320)) + scaleOut(targetScale = 1.12f, animationSpec = tween(320)),
@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
 
     private var syncRequested = false
     private var syncRequestHandled = false
+    private val externalSyncBusy = mutableStateOf(false)
 
     override fun onResume() {
         super.onResume()
@@ -142,15 +143,33 @@ class MainActivity : ComponentActivity() {
             val text = SyncRunner.readClipboard(this)
             ClipboardAutoSync.markUsed(this, text)
             lifecycleScope.launch {
-                val r = runCatching { SyncRunner.sync(this@MainActivity, text, "widget") }.getOrNull()
-                if (r != null && !r.ok) android.widget.Toast.makeText(this@MainActivity, r.message, android.widget.Toast.LENGTH_LONG).show()
+                externalSyncBusy.value = true
+                val startedAt = System.currentTimeMillis()
+                try {
+                    val r = runCatching { SyncRunner.sync(this@MainActivity, text, "widget") }.getOrNull()
+                    if (r != null && !r.ok) android.widget.Toast.makeText(this@MainActivity, r.message, android.widget.Toast.LENGTH_LONG).show()
+                } finally {
+                    val elapsed = System.currentTimeMillis() - startedAt
+                    if (elapsed < 600L) delay(600L - elapsed)
+                    externalSyncBusy.value = false
+                }
             }
             return
         }
         if (!ClipboardAutoSync.enabled(this)) return
         val clip = ClipboardAutoSync.pending(this, SyncRunner.readClipboard(this)) ?: return
         ClipboardAutoSync.markUsed(this, clip)
-        lifecycleScope.launch { runCatching { SyncRunner.sync(this@MainActivity, clip, "auto") } }
+        lifecycleScope.launch {
+            externalSyncBusy.value = true
+            val startedAt = System.currentTimeMillis()
+            try {
+                runCatching { SyncRunner.sync(this@MainActivity, clip, "auto") }
+            } finally {
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (elapsed < 600L) delay(600L - elapsed)
+                externalSyncBusy.value = false
+            }
+        }
     }
 
     companion object {
@@ -167,9 +186,11 @@ private sealed interface LoadState {
 }
 
 @Composable
-private fun ChiefTimerApp() {
+private fun ChiefTimerApp(
+    repo: StateRepository = StateRepository(LocalContext.current),
+    externalBusy: Boolean = false,
+) {
     val context = LocalContext.current
-    val repo = remember { StateRepository(context) }
     val dataVersion = com.snkb.chieftimer.data.MaxDataStore.version
     val names = remember(dataVersion) { Names.get(context) }
     val times = remember(dataVersion) { Times.get(context) }
@@ -293,6 +314,7 @@ private fun ChiefTimerApp() {
                     PlayerNameDialog(null, true, onDone = answer, onDismiss = { answer("") })
                 }
             }
+            val isBusy = busy || externalBusy
             ChiefTimerContent(
                 state = state,
                 settings = settings,
@@ -302,13 +324,14 @@ private fun ChiefTimerApp() {
                 selectedTag = selectedTag,
                 nowState = nowState,
                 timesCount = times.size,
-                busy = busy,
+                busy = isBusy,
                 onSync = {
-                    if (!busy) {
+                    if (!isBusy) {
                         busy = true
                         val clipboard = SyncRunner.readClipboard(context)
                         ClipboardAutoSync.markUsed(context, clipboard)
                         scope.launch {
+                            val startedAt = System.currentTimeMillis()
                             try {
                                 SyncRunner.sync(context, clipboard, "app")
                                 nowState.longValue = System.currentTimeMillis() / 1000
@@ -317,6 +340,8 @@ private fun ChiefTimerApp() {
                             } catch (e: Exception) {
                                 snackbar.showSnackbar("Could not finish syncing: ${e.message}")
                             } finally {
+                                val elapsed = System.currentTimeMillis() - startedAt
+                                if (elapsed < 450L) delay(450L - elapsed)
                                 busy = false
                             }
                         }

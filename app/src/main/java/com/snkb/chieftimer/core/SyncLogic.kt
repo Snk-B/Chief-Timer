@@ -43,6 +43,21 @@ object SyncLogic {
             boosts = boosts.filterNot { it.type == BoostType.PET_POTION } +
                 BoostUse(BoostType.PET_POTION, export.timestamp, export.timestamp + left)
         }
+        // Clock Tower: `boosts.clocktower_boost` is the game's own remaining 10x time (free boost or potion), so it replaces
+        // any Clock Tower potion windows tapped on the widget and drives the Builder Base and Star Laboratory finish times.
+        export.clockTowerBoostRemaining?.let { left ->
+            boosts = boosts.filterNot { it.type == BoostType.CLOCK_TOWER_POTION } +
+                BoostUse(BoostType.CLOCK_TOWER_POTION, export.timestamp, export.timestamp + left)
+        }
+        val syncedActiveBoosts = if (export.clockTowerBoostRemaining != null && old.activeBoosts.modifiers.isNotEmpty()) {
+            old.activeBoosts.copy(
+                modifiers = old.activeBoosts.modifiers.filterNot {
+                    it.type == BoostModifierType.CLOCK_TOWER_FREE || it.type == BoostModifierType.CLOCK_TOWER_POTION
+                }
+            )
+        } else {
+            old.activeBoosts
+        }
         // Builder Bite: the game's own remaining time replaces any Bite windows tapped on the widget.
         export.studySoupRemaining?.let { left ->
             boosts = boosts.filterNot { it.type == BoostType.STUDY_SOUP } +
@@ -64,7 +79,7 @@ object SyncLogic {
                     // identical upgrades after the first finished); never shrink the bar's length.
                     job.key to maxOf(old.firstRemaining[job.key] ?: 0L, job.remainingAtT0)
                 },
-                activeBoosts = old.activeBoosts,
+                activeBoosts = syncedActiveBoosts,
                 eventSettings = old.eventSettings,
                 lastDiff = computeDiff(previous, export),
             ),

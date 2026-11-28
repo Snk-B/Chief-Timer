@@ -3,11 +3,14 @@ package com.snkb.chieftimer.notify
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.snkb.chieftimer.R
 import com.snkb.chieftimer.core.Finish
@@ -18,9 +21,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Lightweight Foreground Service that runs ONLY during the final N minutes before an upgrade finishes,
@@ -31,10 +36,31 @@ class LiveCountdownService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var tickerJob: Job? = null
+    private val wakeSignal = Channel<Unit>(Channel.CONFLATED)
+    private var screenReceiverRegistered = false
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_ON) {
+                wakeSignal.trySend(Unit)
+            }
+        }
+    }
     @Volatile
     private var marqueeStep: Long = 0L
     @Volatile
     private var lastPrimaryIdentity: String = ""
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            screenReceiverRegistered = true
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -83,10 +109,22 @@ class LiveCountdownService : Service() {
         isLoopRunning = true
         tickerJob = scope.launch {
             val nm = getSystemService(NotificationManager::class.java)
+            val pm = getSystemService(PowerManager::class.java)
             val notifiedDoneKeys = mutableSetOf<String>()
+            var soonestLeftSec = (primary.finishAt - nowSec).coerceAtLeast(0L)
             try {
                 while (isActive) {
-                    delay(TICK_MS)
+                    val interactive = pm?.isInteractive != false
+                    val waitMs = if (interactive || soonestLeftSec <= 15L) {
+                        TICK_MS
+                    } else {
+                        minOf(5_000L, (soonestLeftSec - 15L) * 1_000L).coerceAtLeast(TICK_MS)
+                    }
+                    if (waitMs <= TICK_MS) {
+                        delay(TICK_MS)
+                    } else {
+                        withTimeoutOrNull(waitMs) { wakeSignal.receive() }
+                    }
                     val now = System.currentTimeMillis() / 1000
                     val allSnapshot = currentItems
                     val newlyFinished = allSnapshot.filter {
@@ -114,6 +152,7 @@ class LiveCountdownService : Service() {
 
                     val multiAcct = currentMultiAccounts
                     val first = running.first()
+                    soonestLeftSec = (first.finishAt - now).coerceAtLeast(0L)
                     val firstIdentity = "${first.accountTag}:${first.jobKey}"
                     if (firstIdentity != lastPrimaryIdentity) {
                         lastPrimaryIdentity = firstIdentity
@@ -166,6 +205,11 @@ class LiveCountdownService : Service() {
     override fun onDestroy() {
         isLoopRunning = false
         tickerJob?.cancel()
+        if (screenReceiverRegistered) {
+            screenReceiverRegistered = false
+            runCatching { unregisterReceiver(screenReceiver) }
+        }
+        wakeSignal.close()
         scope.cancel()
         super.onDestroy()
     }

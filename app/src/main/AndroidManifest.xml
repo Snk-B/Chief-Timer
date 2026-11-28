@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- "Builder free" notifications, Android 16+ Live Updates / Samsung Now Bar, and reboot alarm restore. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -138,6 +139,18 @@
             android:exported="true"
             android:icon="@drawable/ic_stat_timer"
             android:label="@string/companion_service_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Quick Settings tile showing live builder availability / next finish for the active village. -->
+        <service
+            android:name=".os.StatusTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_timer"
+            android:label="@string/status_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

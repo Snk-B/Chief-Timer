@@ -6,6 +6,39 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [4.1] - 2026-11-28
+
+### Added
+
+- **Compact Animated Home Sync Button:** Added a compact 3D green Sync icon button always visible next to *Sync details* on the home banner, spinning smoothly during both manual taps and automatic clipboard Auto-Sync on app open.
+- **Exact-Level Artwork & Idle Lab Icons:** Added on-demand ClashKing fetching (`RemoteIcons.ensureLevel`) for exact upgrading building/trap levels plus `icon_paths.json` memory caching, and added an idle **Star Laboratory** row with current-level artwork for both Home and Builder Base labs.
+- **Locked Items in Grayscale:** Items at level `0` (not yet unlocked/built) in *Road to max* now render in black-and-white (`0.7f` alpha) for instant visual contrast.
+- **Clock Tower Potion Widget Pill & Smart 6th Builder (B.O.B) Planner:** Added a tappable Clock Tower Potion (`+1h` / `−`, `10×` for BB builders & Star Lab) pill to Builder Base widget headers, a full B.O.B 6th Builder planner with per-building Gear-Up detection and optimal hero split, quick Gold Pass / B.O.B chips on *Timers*, a first-run 3D **Quick Setup** wizard, and a 1-tap native Android battery optimization prompt.
+- **Timeline & Accordion Polish:** Added viewport-culled `IdleHatch` stripes, `12h` timeline ticks, compact lane labels, scrollable legend, and single-open category accordion in *Road to max*.
+
+### Fixed
+
+- **Clock Tower Game Boost Sync:** Active `boosts.clocktower_boost` timers from the village export now create a `10×` Clock Tower window automatically (preventing double-counting with manual modifiers) so Builder Base, Star Lab, and widget countdowns match the game.
+- **Builder Hall Max Level & Scroll Stability:** Builder Base timer cards now display Builder Hall max levels, idle Lab/Star Lab rows hide max-level captions, and `wiggleOnTap` cancels cleanly on scroll drag.
+
+### Performance & Optimization
+
+- **R8 & Resource Shrinking (`-dontobfuscate`):** Enabled AGP 9 R8 shrinking and resource shrinking while preserving readable crash stack traces, cutting signed APK size by ~44% (~16.8 MB → ~9.35 MB).
+- **1 Hz & Scroll Recomposition Hygiene:** Isolated 1-second timer ticks into leaf composables, quantized progress bar redraws, froze timer list model updates during active scroll/fling, gated 30 FPS wave animations to active timers, and set `beyondViewportPageCount = 0`.
+- **Memory, Battery & Notification IPC:** Decoded opaque tavern textures as `RGB_565` (−50% texture RAM), added `O(1)` `WidgetIcons` key/level caching + `onTrimMemory`, bounded `ExportParser` JSON LRU cache, DataStore write guards, Live Notification IPC caching, and 5s screen-off notification throttling with instant screen-on wakeup.
+
+## [4.0] - 2026-11-25
+
+### Added
+
+- **Builder Base 2.0 Road to Max:** Full Home Village vs. Builder Base switcher inside *Road to max* with Master Builder estimates, Star Laboratory progress, Builder Gold / Builder Elixir totals, and Builder Base Wall progression.
+- **Home Village Guardians Category:** Dedicated Guardians tracking (`G`) inside *Road to max* alongside Defenses, Buildings, Traps, and Heroes.
+- **Village Vault & Smart Dashboard Alerts:** Added `VillageVaultCard` tracking Gem Mine + Clock Tower daily/monthly gem yield, Gem Box detection, Home Village 45-obstacle spawn cap warnings, and collectible counts (skins, sceneries, decorations, obstacles, Clan House parts), plus dismissible smart alerts on the *Timers* screen.
+- **Prospector Helper, Gem ROI & CWL Medals Analyzer:** Added the 4th Village Helper (**Prospector**) to helper cooldowns and Ore Farming simulations, a Helper Hut Gem ROI planner, and a CWL Hammer vs. 4× Builder Potions breakeven calculator.
+- **Next Upgrade Queue:** Pin and prioritize remaining *Road to max* upgrades into a persistent, auto-reconciling queue that removes finished items automatically on sync.
+- **Quick Settings Tile & Dynamic App Shortcuts:** Added an Android Quick Settings Tile (`StatusTileService`) showing free builders or next finish time, plus dynamic launcher shortcuts (`VillageShortcuts`) to open directly into any synced village.
+- **Tap-to-Open on Timers Widgets & Enriched Share Card:** Clicking anywhere on the Timers List/Grid widgets (outside Sync/Boost actions) opens the app, and exported Share Village cards now include Village Vault summary metrics.
+
 ## [3.1] - 2026-11-25
 
 ### Added

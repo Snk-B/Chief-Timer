@@ -84,6 +84,9 @@ data class RoadTotals(
     val shinyOre: Long = 0,
     val glowyOre: Long = 0,
     val starryOre: Long = 0,
+    /** Builder Base resources (`resource == 4` Builder Gold, `resource == 5` Builder Elixir). */
+    val builderGold: Long = 0,
+    val builderElixir: Long = 0,
 ) {
     operator fun plus(o: RoadTotals) = RoadTotals(
         seconds + o.seconds,
@@ -94,6 +97,8 @@ data class RoadTotals(
         shinyOre + o.shinyOre,
         glowyOre + o.glowyOre,
         starryOre + o.starryOre,
+        builderGold + o.builderGold,
+        builderElixir + o.builderElixir,
     )
 
     fun add(step: MaxStep) = RoadTotals(
@@ -105,6 +110,8 @@ data class RoadTotals(
         shinyOre + if (step.resource == 6) step.cost else 0,
         glowyOre + step.glowyOre,
         starryOre + step.starryOre,
+        builderGold + if (step.resource == 4) step.cost else 0,
+        builderElixir + if (step.resource == 5) step.cost else 0,
     )
 
     /** Applies a Gold Pass percentage discount to time & standard resources (never ores). */
@@ -121,6 +128,8 @@ data class RoadTotals(
             shinyOre = shinyOre,
             glowyOre = glowyOre,
             starryOre = starryOre,
+            builderGold = Math.round(builderGold * f),
+            builderElixir = Math.round(builderElixir * f),
         )
     }
 }
@@ -154,9 +163,11 @@ data class RoadToMax(
     val spells: RoadTotals = RoadTotals(),
     val siege: RoadTotals = RoadTotals(),
     val equipment: RoadTotals = RoadTotals(),
+    /** Home Village Guardians (`107000000+`), tracked in their own group `'g'` while included in [builderWork]. */
+    val guardians: RoadTotals = RoadTotals(),
 ) {
-    /** Everything a builder does: buildings, defences, crafted, traps and heroes. */
-    val builderWork: RoadTotals get() = buildings + defences + crafted + traps + heroes
+    /** Everything a builder does: buildings, defences, crafted, traps, guardians and heroes. */
+    val builderWork: RoadTotals get() = buildings + defences + crafted + traps + guardians + heroes
 
     /** Builder time when the work is shared across [builders], but never less than the longest single hero. */
     fun builderSeconds(builders: Int): Long =
@@ -184,6 +195,7 @@ data class RoadToMax(
             work.defences,
             work.crafted,
             work.traps,
+            work.guardians,
         ).count { it.total > 0 }
         return ((timed * activeTimedGroups) + wallsDone) / (activeTimedGroups + 1)
     }
@@ -196,7 +208,7 @@ data class RoadToMax(
 
     /**
      * Returns a view of totals reduced by the player's active [GoldPassReduction].
-     * Builder discount applies to buildings, defences, crafted defences, traps, heroes, and walls;
+     * Builder discount applies to buildings, defences, crafted defences, traps, guardians, heroes, and walls;
      * Research discount applies to troops, spells, and siege machines; Pets and Equipment ores receive 0%.
      */
     fun withGoldPass(gp: GoldPassReduction): RoadToMax {
@@ -213,11 +225,44 @@ data class RoadToMax(
             defences = defences.scaled(bp),
             crafted = crafted.scaled(bp),
             traps = traps.scaled(bp),
+            guardians = guardians.scaled(bp),
             troops = troops.scaled(rp),
             spells = spells.scaled(rp),
             siege = siege.scaled(rp),
         )
     }
+}
+
+data class BuilderBaseWork(
+    val buildings: WorkShare = WorkShare(),
+    val defences: WorkShare = WorkShare(),
+    val traps: WorkShare = WorkShare(),
+    val heroes: WorkShare = WorkShare(),
+    val starLab: WorkShare = WorkShare(),
+    val heroTime: WorkShare = WorkShare(),
+    val starLabTime: WorkShare = WorkShare(),
+)
+
+/** Everything left to max Builder Base 2.0 for the current Builder Hall. */
+data class BuilderBaseRoad(
+    val builderHall: Int,
+    val buildings: RoadTotals,
+    val defences: RoadTotals,
+    val traps: RoadTotals,
+    val heroes: RoadTotals,
+    val starLab: RoadTotals,
+    val longestHeroSeconds: Long = 0L,
+    val wallLevels: LevelShare = LevelShare(),
+    val work: BuilderBaseWork = BuilderBaseWork(),
+    val items: List<RoadItem> = emptyList(),
+) {
+    val masterBuilderWork: RoadTotals get() = buildings + defences + traps + heroes
+
+    fun builderSeconds(bbBuilders: Int): Long =
+        maxOf(masterBuilderWork.seconds / bbBuilders.coerceAtLeast(1), longestHeroSeconds)
+
+    val overallDone: Double?
+        get() = (work.buildings + work.defences + work.traps + work.heroTime + work.starLabTime).done
 }
 
 /** The work done and left in one group: upgrade seconds, or for walls (no timer) resources. */
@@ -237,6 +282,7 @@ data class RoadWork(
     val defences: WorkShare = WorkShare(),
     val crafted: WorkShare = WorkShare(),
     val traps: WorkShare = WorkShare(),
+    val guardians: WorkShare = WorkShare(),
     val troops: WorkShare = WorkShare(),
     val spells: WorkShare = WorkShare(),
     val siege: WorkShare = WorkShare(),
@@ -247,7 +293,7 @@ data class RoadWork(
     val labTime: WorkShare = WorkShare(),
 ) {
     /** Everything measured in time (all groups but walls) taken together. */
-    val overall: Double? get() = (buildings + heroTime + labTime + pets + defences + crafted + traps).done
+    val overall: Double? get() = (buildings + heroTime + labTime + pets + defences + crafted + traps + guardians).done
 }
 
 /** Levels owned against levels at the Town Hall limit, per group: what "done" is measured by (not owned counts as 0). */
@@ -260,6 +306,7 @@ data class RoadLevels(
     val defences: LevelShare = LevelShare(),
     val crafted: LevelShare = LevelShare(),
     val traps: LevelShare = LevelShare(),
+    val guardians: LevelShare = LevelShare(),
     val troops: LevelShare = LevelShare(),
     val spells: LevelShare = LevelShare(),
     val siege: LevelShare = LevelShare(),
@@ -268,7 +315,7 @@ data class RoadLevels(
 
 /**
  * One item (all copies of it) for the lists under the cards: [group] is b buildings, d defences, w walls,
- * h heroes, l troops, x spells, m siege machines, e hero equipment, t traps, p pets, c crafted defense modules;
+ * h heroes, l troops, x spells, m siege machines, e hero equipment, t traps, p pets, c crafted defense modules, g guardians;
  * [levels] are the copies' levels, best first, with copies you do not have as 0.
  */
 class RoadItem(val id: Int, val group: Char, val levels: List<Int>, val maxLevel: Int, val name: String? = null) {
@@ -304,10 +351,11 @@ object RoadToMaxCalc {
         var wD = WorkShare(); var wC = WorkShare(); var wT = WorkShare(); var wHT = WorkShare()
         var traps = RoadTotals(); var lTraps = LevelShare()
         var troops = RoadTotals(); var spells = RoadTotals(); var siege = RoadTotals(); var equipment = RoadTotals()
+        var guardians = RoadTotals(); var lGuardians = LevelShare(); var wG = WorkShare()
         var lTroops = LevelShare(); var lSpells = LevelShare(); var lSiege = LevelShare(); var lEquip = LevelShare()
         var wLT = WorkShare(); var wTroops = WorkShare(); var wSpells = WorkShare(); var wSiege = WorkShare(); var wEquip = WorkShare()
         for ((id, item) in data.items) {
-            if (item.kind !in "bhlpwe") continue // Builder Base items (capital letters) are planned in Bedtime level up only
+            if (item.kind !in "bhlpwe") continue // Builder Base items (capital letters) are handled in computeBuilderBase
             val maxLevel = item.steps.indexOfLast { it.townHall <= townHall } + 1
             if (maxLevel == 0) continue
             // Crafting Station modules only count once the Crafting Station is in the village.
@@ -361,8 +409,9 @@ object RoadToMaxCalc {
                 WorkShare(fullLv, leftLv.coerceAtMost(fullLv))
             }
             val timeWork = WorkShare(full, left.coerceAtMost(full))
-            // Traps (ids from 12,000,000) are a group of their own, as in ClashKing.
+            // Traps (ids from 12,000,000) and Guardians (107,000,000+) get dedicated groups.
             val group = if (item.kind == 'b' && item.category in "dc") item.category
+            else if (item.kind == 'b' && item.category == 'p' && id in 107_000_000..107_999_999) 'g'
             else if (item.kind == 'b' && item.category == 'p' && id >= 12_000_000) 't'
             else if (item.kind == 'l' && id >= 26_000_000) 'x' // spells
             else if (item.kind == 'l' && id in SIEGE_MACHINES) 'm'
@@ -372,6 +421,7 @@ object RoadToMaxCalc {
                 'c' -> { crafted += total; lCrafted += share; wC += work }
                 'd' -> { defences += total; lDefences += share; wD += work }
                 'b' -> { buildings += total; lBuildings += share; wB += work }
+                'g' -> { guardians += total; lGuardians += share; wG += work }
                 'h' -> { heroes += total; lHeroes += share; wH += work; wHT += timeWork }
                 't' -> { traps += total; lTraps += share; wT += work }
                 'l' -> { lab += total; lLab += share; wL += work; wLT += timeWork; troops += total; lTroops += share; wTroops += work }
@@ -389,17 +439,95 @@ object RoadToMaxCalc {
             lab = lab,
             pets = pets,
             walls = walls,
-            levels = RoadLevels(lBuildings, lHeroes, lLab, lPets, lWalls, lDefences, lCrafted, lTraps, lTroops, lSpells, lSiege, lEquip),
+            levels = RoadLevels(lBuildings, lHeroes, lLab, lPets, lWalls, lDefences, lCrafted, lTraps, lGuardians, lTroops, lSpells, lSiege, lEquip),
             longestHeroSeconds = longestHero,
             defences = defences,
             crafted = crafted,
             traps = traps,
             items = rows,
-            work = RoadWork(wB, wH, wL, wP, wW, wD, wC, wT, wTroops, wSpells, wSiege, wEquip, wHT, wLT),
+            work = RoadWork(wB, wH, wL, wP, wW, wD, wC, wT, wG, wTroops, wSpells, wSiege, wEquip, wHT, wLT),
             troops = troops,
             spells = spells,
             siege = siege,
             equipment = equipment,
+            guardians = guardians,
+        )
+    }
+
+    /** Computes everything left to max Builder Base 2.0 (`buildings2`, `traps2`, `units2`, `heroes2`). */
+    fun computeBuilderBase(data: MaxData, export: VillageExport): BuilderBaseRoad? {
+        val bh = Bedtime.builderHall(export) ?: export.ownedLevels[GameIds.BUILDER_HALL]?.maxOrNull() ?: return null
+        if (bh < 1 || data.items.isEmpty() || export.ownedLevels.isEmpty()) return null
+        var buildings = RoadTotals(); var defences = RoadTotals(); var traps = RoadTotals()
+        var heroes = RoadTotals(); var starLab = RoadTotals()
+        var wB = WorkShare(); var wD = WorkShare(); var wT = WorkShare()
+        var wH = WorkShare(); var wS = WorkShare(); var wHT = WorkShare(); var wST = WorkShare()
+        var longestHero = 0L
+        val rows = mutableListOf<RoadItem>()
+        for ((id, item) in data.items) {
+            if (item.kind !in "BMS") continue
+            val maxLevel = item.steps.indexOfLast { it.townHall <= bh } + 1
+            if (maxLevel == 0) continue
+            val count = if (item.counts == null) 1 else item.counts.getOrElse(bh) { item.counts.lastOrNull() ?: 0 }
+            if (count == 0) continue
+            val base = (export.ownedLevels[id] ?: emptyList()).toMutableList()
+            for (real in export.upgradingLevels[id].orEmpty()) {
+                val at = base.indexOf(real + 1)
+                if (at >= 0) base[at] = real
+            }
+            val owned = base.sortedDescending().take(count).toMutableList()
+            val missingLevel = if (item.kind == 'S' || item.kind == 'M') 1 else 0
+            val ownedSum = owned.sumOf { it.coerceAtMost(maxLevel).toLong() }
+            val shown = owned.toList() + List((count - owned.size).coerceAtLeast(0)) { 0 }
+            while (owned.size < count) owned += missingLevel
+            var total = RoadTotals()
+            for (level in owned) {
+                var chain = 0L
+                for (i in level until maxLevel) {
+                    total = total.add(item.steps[i])
+                    chain += item.steps[i].seconds
+                }
+                if (item.kind == 'M') longestHero = maxOf(longestHero, chain)
+            }
+            val share = LevelShare(ownedSum, owned.size.toLong() * maxLevel)
+            var full = 0L; var left = 0L
+            for (i in missingLevel until maxLevel) full += item.steps[i].seconds
+            full *= count
+            for (level in owned) for (i in level until maxLevel) left += item.steps[i].seconds
+            val timeWork = WorkShare(full, left.coerceAtMost(full))
+            val levelWork = WorkShare(share.max, (share.max - share.have).coerceAtLeast(0L))
+            val group = when {
+                item.kind == 'B' && id >= 12_000_000 -> 't'
+                item.kind == 'B' && item.category == 'd' -> 'd'
+                item.kind == 'B' -> 'b'
+                item.kind == 'M' -> 'h'
+                else -> 'l'
+            }
+            rows += RoadItem(id, group, shown, maxLevel, item.name)
+            when (group) {
+                'b' -> { buildings += total; wB += timeWork }
+                'd' -> { defences += total; wD += timeWork }
+                't' -> { traps += total; wT += timeWork }
+                'h' -> { heroes += total; wH += levelWork; wHT += timeWork }
+                'l' -> { starLab += total; wS += levelWork; wST += timeWork }
+            }
+        }
+        val wallLvls = export.collection.bbWallLevels
+        val wallShare = LevelShare(
+            have = wallLvls.sumOf { it.coerceAtMost(bh).toLong() },
+            max = wallLvls.size.toLong() * bh,
+        )
+        return BuilderBaseRoad(
+            builderHall = bh,
+            buildings = buildings,
+            defences = defences,
+            traps = traps,
+            heroes = heroes,
+            starLab = starLab,
+            longestHeroSeconds = longestHero,
+            wallLevels = wallShare,
+            work = BuilderBaseWork(wB, wD, wT, wH, wS, wHT, wST),
+            items = rows,
         )
     }
 }

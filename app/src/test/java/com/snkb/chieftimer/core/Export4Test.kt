@@ -108,6 +108,8 @@ class Export4Test {
         assertEquals(synced, WidgetActions.toggleHelper(synced, pet.key))
         assertEquals(synced, WidgetActions.toggleHelper(synced, "BUILDER:999:1#0"))
         assertEquals(synced, WidgetActions.apply(synced, "nonsense", "x", t0, BoostSettings()))
+        assertEquals(synced, WidgetActions.apply(synced, WidgetActions.OPEN, "app", t0, BoostSettings()))
+        assertEquals("Opened Chief Timer", WidgetActions.describe(synced, synced, WidgetActions.OPEN, "app", names))
     }
 
     @Test fun manualLinkSurvivesResyncWhenTheExportHasNone() {

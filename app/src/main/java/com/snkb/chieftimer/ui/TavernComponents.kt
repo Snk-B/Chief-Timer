@@ -132,13 +132,21 @@ internal object TavernTextureCache {
         brushes[resId]?.let { return it }
         return synchronized(this) {
             brushes[resId] ?: run {
-                val bmp = BitmapFactory.decodeResource(context.applicationContext.resources, resId)
+                // Tavern wood & slate textures are opaque: RGB_565 halves RAM and GPU texture bandwidth.
+                val opts = BitmapFactory.Options().apply {
+                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                }
+                val bmp = BitmapFactory.decodeResource(context.applicationContext.resources, resId, opts)
                     ?: error("Missing tavern texture resource $resId")
                 val shaderBrush = ShaderBrush(ImageShader(bmp.asImageBitmap(), TileMode.Mirror, TileMode.Mirror))
                 brushes[resId] = shaderBrush
                 shaderBrush
             }
         }
+    }
+
+    fun trim() {
+        brushes.clear()
     }
 }
 
@@ -176,29 +184,41 @@ fun ClashOutlinedText(
     tabularNums: Boolean = false,
 ) {
     val feat = if (tabularNums) "tnum" else null
-    val baseStyle = TextStyle(
-        fontFamily = LilitaOne,
-        fontWeight = FontWeight.Normal,
-        fontSize = fontSize,
-        fontFeatureSettings = feat,
-        textAlign = textAlign ?: TextAlign.Unspecified,
-    )
+    val resolvedAlign = textAlign ?: TextAlign.Unspecified
+    val strokeStyle = remember(fontSize, feat, resolvedAlign, outlineColor, strokeWidth) {
+        TextStyle(
+            fontFamily = LilitaOne,
+            fontWeight = FontWeight.Normal,
+            fontSize = fontSize,
+            fontFeatureSettings = feat,
+            textAlign = resolvedAlign,
+            color = outlineColor,
+            drawStyle = Stroke(width = strokeWidth, join = StrokeJoin.Round, cap = StrokeCap.Round),
+            shadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 4f), blurRadius = 2f),
+        )
+    }
+    val fillStyle = remember(fontSize, feat, resolvedAlign, color) {
+        TextStyle(
+            fontFamily = LilitaOne,
+            fontWeight = FontWeight.Normal,
+            fontSize = fontSize,
+            fontFeatureSettings = feat,
+            textAlign = resolvedAlign,
+            color = color,
+        )
+    }
     Box(modifier) {
         Text(
             text = text,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
-            style = baseStyle.copy(
-                color = outlineColor,
-                drawStyle = Stroke(width = strokeWidth, join = StrokeJoin.Round, cap = StrokeCap.Round),
-                shadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 4f), blurRadius = 2f),
-            ),
+            style = strokeStyle,
         )
         Text(
             text = text,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
-            style = baseStyle.copy(color = color),
+            style = fillStyle,
         )
     }
 }
@@ -1228,34 +1248,49 @@ fun TavernWavyTubeBar(
 }
 
 /**
- * Tactile spring wiggle and subtle clock-tick haptic on card tap without swallowing inner clicks or scrolls.
+ * Glass spring feedback on plain card tap: waits until tap-up without consuming inner switches/buttons
+ * or scroll gestures, then swells smoothly past 1.0x and settles with a crisp tick haptic.
  */
 internal fun Modifier.wiggleOnTap(): Modifier = composed {
     val scale = remember { Animatable(1f) }
-    val tilt = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     this
         .graphicsLayer {
             scaleX = scale.value
             scaleY = scale.value
-            rotationZ = tilt.value
         }
         .pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                scope.launch {
-                    scale.animateTo(0.986f, spring(stiffness = Spring.StiffnessMediumLow))
-                    scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+                if (waitForUpOrCancellation() != null) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    scope.launch {
+                        scale.snapTo(1.024f)
+                        scale.animateTo(1f, spring(dampingRatio = 0.41f, stiffness = 386f))
+                    }
                 }
-                scope.launch {
-                    tilt.snapTo(0.35f)
-                    tilt.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
-                }
-                waitForUpOrCancellation()
             }
         }
+}
+
+/** Tactile glass-spring squeeze/pop attached to Switch & Checkbox toggles on touch. */
+internal fun Modifier.glassTouch(
+    scaleAnim: Animatable<Float, *>,
+    peak: Float = 1.14f,
+): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    pointerInput(scaleAnim, peak) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            if (waitForUpOrCancellation() != null) {
+                scope.launch {
+                    scaleAnim.snapTo(peak)
+                    scaleAnim.animateTo(1f, spring(dampingRatio = 0.41f, stiffness = 386f))
+                }
+            }
+        }
+    }
 }
 
 /**

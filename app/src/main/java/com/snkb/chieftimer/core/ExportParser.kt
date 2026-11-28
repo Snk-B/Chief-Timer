@@ -16,10 +16,18 @@ import kotlinx.serialization.json.longOrNull
 object ExportParser {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val parseCacheLock = Any()
+    private val parseCache = object : LinkedHashMap<String, ParseResult.Success>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ParseResult.Success>?): Boolean = size > 12
+    }
 
     fun parse(text: String): ParseResult {
+        val trimmed = text.trim()
+        if (trimmed.length <= 250_000) {
+            synchronized(parseCacheLock) { parseCache[trimmed] }?.let { return it }
+        }
         val root = try {
-            json.parseToJsonElement(text.trim())
+            json.parseToJsonElement(trimmed)
         } catch (e: Exception) {
             return ParseResult.Invalid("Not JSON")
         }
@@ -89,6 +97,8 @@ object ExportParser {
             ?.takeIf { it > 0 }
 
         // Clock Tower (Builder Base): only trusted when the building is in `buildings2`; zero / missing / negative = none.
+        val starLab = root.array("buildings2").objects().firstOrNull { it.int("data") == GameIds.STAR_LABORATORY }
+        val homeLab = buildings.objects().firstOrNull { it.int("data") == GameIds.LABORATORY }
         val clockTower = root.array("buildings2").objects().firstOrNull { it.int("data") == GameIds.CLOCK_TOWER }
         val clockTowerBoost = boostsObj?.long("clocktower_boost")?.takeIf { clockTower != null && it > 0 }
         val clockTowerCooldown = boostsObj?.long("clocktower_cooldown")?.takeIf { clockTower != null && it > 0 }
@@ -98,14 +108,18 @@ object ExportParser {
             .filter { it.int("data") == GameIds.BUILDERS_HUT }
             .sumOf { it.int("cnt") ?: 1 }
         val bobsHut = buildings.objects().any { it.int("data") == GameIds.BOBS_HUT }
-        val gearUps = buildings.objects().count { (it.int("gear_up") ?: 0) > 0 || it.flag("gear_up") }.coerceAtMost(3)
+        val gearedUpIds = buildings.objects()
+            .filter { (it.int("gear_up") ?: 0) > 0 || it.flag("gear_up") }
+            .mapNotNull { it.int("data") }
+            .toSet()
+        val gearUps = gearedUpIds.size.coerceAtMost(3)
 
         val helpers = root.array("helpers").objects().mapNotNull { h ->
             val id = h.int("data") ?: return@mapNotNull null
             Helper(dataId = id, level = h.int("lvl") ?: 0, cooldown = h.long("helper_cooldown") ?: 0L)
         }
 
-        return ParseResult.Success(
+        val success = ParseResult.Success(
             VillageExport(
                 tag = tag,
                 timestamp = timestamp,
@@ -126,7 +140,54 @@ object ExportParser {
                 ownedLevels = ownedLevels(root),
                 upgradingLevels = upgradingLevels(root),
                 gearUpCount = gearUps,
+                gearedUp = gearedUpIds,
+                collection = parseCollection(root),
+                hasStarLab = starLab != null || root.array("units2").objects().isNotEmpty(),
+                starLabLevel = starLab?.int("lvl"),
+                labLevel = homeLab?.int("lvl"),
             )
+        )
+        if (trimmed.length <= 250_000) {
+            synchronized(parseCacheLock) { parseCache[trimmed] = success }
+        }
+        return success
+    }
+
+    private fun parseCollection(root: JsonObject): VillageCollection {
+        val homeObs = root.array("obstacles").objects()
+        val bbObs = root.array("obstacles2").objects()
+        val hasGemBox = homeObs.any { it.int("data") == GameIds.OBSTACLE_GEM_BOX && (it.int("cnt") ?: 1) > 0 }
+        val homeObsCount = homeObs
+            .filter { it.int("data") != GameIds.OBSTACLE_GEM_BOX }
+            .sumOf { (it.int("cnt") ?: 1).coerceAtLeast(0) }
+        val bbObsCount = bbObs.sumOf { (it.int("cnt") ?: 1).coerceAtLeast(0) }
+        val distinctObs = (homeObs.mapNotNull { it.int("data") } + bbObs.mapNotNull { it.int("data") }).toSet().size
+        val decosCount = (root.array("decos").objects() + root.array("decos2").objects())
+            .sumOf { (it.int("cnt") ?: 1).coerceAtLeast(0) }
+        val skinsCount = (root.array("skins")?.size ?: 0) + (root.array("skins2")?.size ?: 0)
+        val sceneriesCount = (root.array("sceneries")?.size ?: 0) + (root.array("sceneries2")?.size ?: 0)
+        val housePartsCount = root.array("house_parts")?.size ?: 0
+        val buildings2 = root.array("buildings2").objects()
+        val gemMineLvl = buildings2.filter { it.int("data") == GameIds.GEM_MINE }.mapNotNull { it.int("lvl") }.maxOrNull()
+        val bbWalls = buildList {
+            for (w in buildings2) {
+                if (w.int("data") != GameIds.BB_WALL) continue
+                val lvl = (w.int("lvl") ?: 0) + if (w.long("timer") != null) 1 else 0
+                val copies = (w.int("cnt") ?: 1).coerceIn(1, 500)
+                repeat(copies) { add(lvl) }
+            }
+        }
+        return VillageCollection(
+            hasGemBox = hasGemBox,
+            homeObstacleCount = homeObsCount,
+            bbObstacleCount = bbObsCount,
+            distinctObstacleTypes = distinctObs,
+            decoCount = decosCount,
+            skinCount = skinsCount,
+            sceneryCount = sceneriesCount,
+            housePartCount = housePartsCount,
+            gemMineLevel = gemMineLvl,
+            bbWallLevels = bbWalls,
         )
     }
 

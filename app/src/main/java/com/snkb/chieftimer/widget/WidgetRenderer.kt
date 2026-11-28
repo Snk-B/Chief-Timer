@@ -264,6 +264,34 @@ class WidgetRenderer(private val context: Context) {
         }
     }
 
+    private fun bindHeaderChrome(
+        rv: RemoteViews,
+        model: WidgetModel,
+        t: Palette,
+        thSizeDp: Int,
+        appWidgetId: Int,
+        multipleAccounts: Boolean,
+    ) {
+        val openApp = openAppPendingIntent(context, appWidgetId.coerceAtLeast(1), model.accountTag)
+        rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
+        rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
+        rv.setOnClickPendingIntent(R.id.panel, openApp)
+        rv.setOnClickPendingIntent(R.id.header, openApp)
+        rv.setInt(R.id.sync_button, "setBackgroundResource", t.syncButton)
+        rv.setOnClickPendingIntent(R.id.sync_button, syncIntent())
+        bindHeaderTownHall(rv, model.townHall, thSizeDp)
+        rv.setTextViewText(R.id.who, title(model, t, multipleAccounts))
+        rv.setTextColor(R.id.who, t.text)
+        if (multipleAccounts && appWidgetId > 0) {
+            val sw = switchAccountIntent(appWidgetId)
+            rv.setOnClickPendingIntent(R.id.who, sw)
+            rv.setOnClickPendingIntent(R.id.who_th_icon, sw)
+        } else {
+            rv.setOnClickPendingIntent(R.id.who, openApp)
+            rv.setOnClickPendingIntent(R.id.who_th_icon, openApp)
+        }
+    }
+
     private fun renderLarge(
         model: WidgetModel,
         liveCountdown: Boolean,
@@ -272,27 +300,15 @@ class WidgetRenderer(private val context: Context) {
         multipleAccounts: Boolean = false,
     ): RemoteViews {
         val rv = RemoteViews(pkg, R.layout.widget_root_scroll)
-        val sync = syncIntent()
         val t = palette(model.widgetTheme)
-        rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
-        rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
-        rv.setInt(R.id.sync_button, "setBackgroundResource", t.syncButton)
-        rv.setOnClickPendingIntent(R.id.sync_button, sync)
-        bindHeaderTownHall(rv, model.townHall, 30)
-        rv.setTextViewText(R.id.who, title(model, t, multipleAccounts))
-        rv.setTextColor(R.id.who, t.text)
-        if (multipleAccounts && appWidgetId > 0) {
-            val sw = switchAccountIntent(appWidgetId)
-            rv.setOnClickPendingIntent(R.id.who, sw)
-            rv.setOnClickPendingIntent(R.id.who_th_icon, sw)
-        }
+        bindHeaderChrome(rv, model, t, 30, appWidgetId, multipleAccounts)
         rv.setTextViewText(R.id.lbl_sync, lctx.getString(R.string.widget_sync))
         rv.setTextColor(R.id.lbl_sync, t.syncText)
 
         if (!model.hasData) {
             rv.setViewVisibility(R.id.content, View.GONE)
             rv.setViewVisibility(R.id.empty, View.VISIBLE)
-            rv.setOnClickPendingIntent(R.id.empty, sync)
+            rv.setOnClickPendingIntent(R.id.empty, syncIntent())
             rv.setTextViewText(R.id.empty_text, if (model.syncFailed) model.text.syncFailed else model.text.noData)
             rv.setTextColor(R.id.empty_text, t.text)
             rv.setTextViewText(R.id.lbl_no_data_hint, lctx.getString(R.string.widget_no_data_hint))
@@ -304,10 +320,13 @@ class WidgetRenderer(private val context: Context) {
 
         attachList(rv, appWidgetId, small = false, cols = tileColumns(options), model = model, live = liveCountdown)
 
+        val openApp = openAppPendingIntent(context, appWidgetId.coerceAtLeast(1), model.accountTag)
         rv.setTextViewText(R.id.foot_left, footer(model, t))
         rv.setTextColor(R.id.foot_left, t.sub)
         rv.setTextViewText(R.id.foot_right, model.footerRight)
         rv.setTextColor(R.id.foot_right, t.sub)
+        rv.setOnClickPendingIntent(R.id.foot_left, openApp)
+        rv.setOnClickPendingIntent(R.id.foot_right, openApp)
         return rv
     }
 
@@ -326,23 +345,12 @@ class WidgetRenderer(private val context: Context) {
         val rv = RemoteViews(pkg, R.layout.widget_root_small)
         val sync = syncIntent()
         val t = palette(model.widgetTheme)
-        rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
-        rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
-        rv.setInt(R.id.sync_button, "setBackgroundResource", t.syncButton)
-        rv.setOnClickPendingIntent(R.id.sync_button, sync)
-        bindHeaderTownHall(rv, model.townHall, 22)
-        rv.setTextViewText(R.id.who, title(model, t, multipleAccounts))
-        rv.setTextColor(R.id.who, t.text)
-        if (multipleAccounts && appWidgetId > 0) {
-            val sw = switchAccountIntent(appWidgetId)
-            rv.setOnClickPendingIntent(R.id.who, sw)
-            rv.setOnClickPendingIntent(R.id.who_th_icon, sw)
-        }
+        bindHeaderChrome(rv, model, t, 22, appWidgetId, multipleAccounts)
 
         if (!model.hasData) {
             rv.setViewVisibility(R.id.content, View.GONE)
             rv.setViewVisibility(R.id.empty, View.VISIBLE)
-            rv.setOnClickPendingIntent(R.id.empty, sync)
+            rv.setOnClickPendingIntent(R.id.empty, syncIntent())
             rv.setTextViewText(R.id.empty_text, if (model.syncFailed) model.text.syncFailed else model.text.noData)
             rv.setTextColor(R.id.empty_text, t.text)
             return rv
@@ -476,6 +484,7 @@ class WidgetRenderer(private val context: Context) {
         }
         val v = RemoteViews(pkg, R.layout.widget_tile)
         v.setInt(R.id.tile, "setBackgroundResource", if (row.kind == RowKind.COMPLETED) t.rowDone else t.rowSlot)
+        tap(v, R.id.tile, WidgetActions.OPEN, "app", accountTag, true)
         v.setViewVisibility(R.id.tile_ring, View.GONE)
         v.setViewVisibility(R.id.tile_initials, View.GONE)
         v.setViewVisibility(R.id.tile_goblin, View.GONE)
@@ -584,6 +593,7 @@ class WidgetRenderer(private val context: Context) {
         }
         v.setInt(R.id.row, "setBackgroundResource", if (row.kind == RowKind.RUNNING) t.rowSlot else t.rowDone)
         v.setInt(R.id.row_icon_slot, "setBackgroundResource", t.iconSlot)
+        tap(v, R.id.row, WidgetActions.OPEN, "app", accountTag, inList)
 
         val icon = row.iconIds.firstNotNullOfOrNull { icons.bitmapForLevel(it, row.iconLevel, iconPx) }
         if (icon != null) {
@@ -730,9 +740,13 @@ class WidgetRenderer(private val context: Context) {
         section(buildersLabel(model, t), listOf(PILL_BITE, PILL_BUILDER), model.builderRows, TONE_GREEN)
         section(lctx.getString(R.string.widget_lab), listOf(PILL_SOUP, PILL_RESEARCH), model.labRows, TONE_ELIXIR)
         section(lctx.getString(R.string.widget_pets), listOf(PILL_PET), listOf(model.petRow), TONE_GOLD)
-        val ctPill = if (model.clockTower != null && ClockTowerTracking.enabled(context)) listOf(PILL_CLOCKTOWER) else emptyList()
-        if (model.showBuilderBase || ctPill.isNotEmpty()) {
-            section(lctx.getString(R.string.widget_bb), ctPill, model.bbRows + listOfNotNull(model.starLabRow), TONE_GREEN)
+        val ctTracked = model.clockTower != null && ClockTowerTracking.enabled(context)
+        val bbPills = buildList {
+            if (ctTracked) add(PILL_CLOCKTOWER)
+            if (ctTracked || model.showBuilderBase || model.clockTowerPotion.active) add(PILL_CTPOT)
+        }
+        if (model.showBuilderBase || bbPills.isNotEmpty()) {
+            section(lctx.getString(R.string.widget_bb), bbPills, model.bbRows + listOfNotNull(model.starLabRow), TONE_GREEN)
         }
         return items
     }
@@ -746,9 +760,13 @@ class WidgetRenderer(private val context: Context) {
         section(buildersLabel(model, t), listOf(PILL_BITE, PILL_BUILDER), model.builderRows, TONE_GREEN)
         section(lctx.getString(R.string.widget_lab), listOf(PILL_SOUP, PILL_RESEARCH), model.labRows, TONE_ELIXIR)
         section(lctx.getString(R.string.widget_pets), listOf(PILL_PET), listOf(model.petRow), TONE_GOLD)
-        val ctPill = if (model.clockTower != null && ClockTowerTracking.enabled(context)) listOf(PILL_CLOCKTOWER) else emptyList()
-        if (model.showBuilderBase || ctPill.isNotEmpty()) {
-            section(lctx.getString(R.string.widget_bb), ctPill, model.bbRows + listOfNotNull(model.starLabRow), TONE_GOLD)
+        val ctTracked = model.clockTower != null && ClockTowerTracking.enabled(context)
+        val bbPills = buildList {
+            if (ctTracked) add(PILL_CLOCKTOWER)
+            if (ctTracked || model.showBuilderBase || model.clockTowerPotion.active) add(PILL_CTPOT)
+        }
+        if (model.showBuilderBase || bbPills.isNotEmpty()) {
+            section(lctx.getString(R.string.widget_bb), bbPills, model.bbRows + listOfNotNull(model.starLabRow), TONE_GOLD)
         }
         return items
     }
@@ -769,6 +787,7 @@ class WidgetRenderer(private val context: Context) {
         val v = RemoteViews(pkg, R.layout.widget_list_header)
         v.setTextViewText(R.id.hdr_label, h.title)
         v.setTextColor(R.id.hdr_label, t.gold)
+        tap(v, R.id.hdr_label, WidgetActions.OPEN, "app", model.accountTag, true)
         for (slot in h.pills) when (slot) {
             PILL_CLOCKTOWER -> model.clockTower?.let { ct ->
                 val bmp = icons.bitmapForLevel(GameIds.CLOCK_TOWER, ct.level, (14 * density).roundToInt())
@@ -783,14 +802,24 @@ class WidgetRenderer(private val context: Context) {
                 model.builderPotion, "builder_potion", R.drawable.ic_builder_potion, model.accountTag, t, true)
             PILL_RESEARCH -> pill(v, PillIds(R.id.pill_rpot, R.id.pill_rpot_add, R.id.pill_rpot_undo, R.id.pill_rpot_icon, R.id.pill_rpot_text),
                 model.researchPotion, "research_potion", R.drawable.ic_research_potion, model.accountTag, t, true)
+            PILL_CTPOT -> pill(v, PillIds(R.id.pill_ctpot, R.id.pill_ctpot_add, R.id.pill_ctpot_undo, R.id.pill_ctpot_icon, R.id.pill_ctpot_text),
+                model.clockTowerPotion, "clock_tower_potion", R.drawable.ic_clock_tower, model.accountTag, t, true)
             PILL_SOUP -> pill(v, PillIds(R.id.pill_soup, R.id.pill_soup_add, R.id.pill_soup_undo, R.id.pill_soup_icon, R.id.pill_soup_text),
                 model.soup, "study_soup", R.drawable.ic_study_soup, model.accountTag, t, true)
             PILL_PET -> pill(v, PillIds(R.id.pill_ppot, R.id.pill_ppot_add, R.id.pill_ppot_undo, R.id.pill_ppot_icon, R.id.pill_ppot_text),
                 model.petPotion, "pet_potion", R.drawable.ic_pet_potion, model.accountTag, t, true)
         }
-        for (box in listOf(R.id.pill_bite, R.id.pill_soup, R.id.pill_bpot, R.id.pill_rpot, R.id.pill_ppot, R.id.pill_ct)) v.setViewVisibility(box, View.GONE)
+        for (box in listOf(R.id.pill_bite, R.id.pill_soup, R.id.pill_bpot, R.id.pill_rpot, R.id.pill_ppot, R.id.pill_ct, R.id.pill_ctpot)) v.setViewVisibility(box, View.GONE)
         for (slot in h.pills) {
-            val box = when (slot) { PILL_BITE -> R.id.pill_bite; PILL_SOUP -> R.id.pill_soup; PILL_BUILDER -> R.id.pill_bpot; PILL_RESEARCH -> R.id.pill_rpot; PILL_CLOCKTOWER -> R.id.pill_ct; else -> R.id.pill_ppot }
+            val box = when (slot) {
+                PILL_BITE -> R.id.pill_bite
+                PILL_SOUP -> R.id.pill_soup
+                PILL_BUILDER -> R.id.pill_bpot
+                PILL_RESEARCH -> R.id.pill_rpot
+                PILL_CLOCKTOWER -> R.id.pill_ct
+                PILL_CTPOT -> R.id.pill_ctpot
+                else -> R.id.pill_ppot
+            }
             v.setViewVisibility(box, View.VISIBLE)
         }
         return v
@@ -873,10 +902,28 @@ class WidgetRenderer(private val context: Context) {
         const val MAX_BUILDER_ROWS = 8
         const val PILL_BITE = 0
         const val PILL_BUILDER = 1
+
+        fun openAppActivityIntent(context: Context, accountTag: String? = null): Intent {
+            val intent = Intent(context, com.snkb.chieftimer.MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (!accountTag.isNullOrBlank()) {
+                intent.putExtra(com.snkb.chieftimer.MainActivity.EXTRA_SELECT_TAG, accountTag)
+            }
+            return intent
+        }
+
+        fun openAppPendingIntent(context: Context, requestCode: Int, accountTag: String? = null): PendingIntent =
+            PendingIntent.getActivity(
+                context,
+                requestCode,
+                openAppActivityIntent(context, accountTag),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         const val PILL_RESEARCH = 2
         const val PILL_PET = 3
         const val PILL_SOUP = 4
         const val PILL_CLOCKTOWER = 5
+        const val PILL_CTPOT = 6
         const val MAX_TILES = 18
         const val TILES_PER_ROW = 4
 
@@ -931,6 +978,8 @@ class WidgetIcons private constructor(private val context: Context) {
     fun refreshRemote() {
         synchronized(this) {
             remote = null
+            levelIds = null
+            resolvedKeyCache.clear()
             cache.evictAll()
             imageCache.evictAll()
         }
@@ -942,6 +991,20 @@ class WidgetIcons private constructor(private val context: Context) {
             (value.allocationByteCount / 1024).coerceAtLeast(1)
     }
     private val imageCache = LruCache<String, ImageBitmap>(256)
+    private val resolvedKeyCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    @Suppress("DEPRECATION")
+    fun trimMemory(level: Int) {
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
+        ) {
+            imageCache.evictAll()
+            cache.trimToSize(cacheKb / 4)
+        }
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+            cache.evictAll()
+        }
+    }
 
     private fun toCachedImage(key: String, bmp: Bitmap?): ImageBitmap? {
         if (bmp == null) return null
@@ -957,21 +1020,69 @@ class WidgetIcons private constructor(private val context: Context) {
         return null
     }
 
-    private fun findFile(name: String): String? = findFileIn(name, available)
+    private fun findFile(name: String): String? {
+        val warm = remote != null && bundledCache != null
+        val cacheKey = "F:$name"
+        if (warm) {
+            resolvedKeyCache[cacheKey]?.let { return it.ifEmpty { null } }
+        }
+        val hit = findFileIn(name, available)
+        if (warm) resolvedKeyCache[cacheKey] = hit.orEmpty()
+        return hit
+    }
 
     private fun cachedBitmapKey(name: String): String? {
         val r = remote ?: return null
         val b = bundledCache ?: return null
-        return findFileIn(name, r) ?: findFileIn(name, b)
+        val cacheKey = "N:$name"
+        resolvedKeyCache[cacheKey]?.let { return it.ifEmpty { null } }
+        val hit = findFileIn(name, r) ?: findFileIn(name, b)
+        resolvedKeyCache[cacheKey] = hit.orEmpty()
+        return hit
+    }
+
+    @Volatile private var levelIds: Set<Int>? = null
+    private fun idsWithLevels(): Set<Int> = levelIds ?: (bundledNames() + remoteNames())
+        .mapNotNullTo(HashSet()) { name -> LEVEL_NAME.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull() }
+        .also { levelIds = it }
+
+    private fun requestExactLevelIfMissing(id: Int, level: Int) {
+        if (level < 1) return
+        val exactName = "${id}_$level"
+        val r = remote
+        val b = bundledCache
+        val hasExact = if (r != null && b != null) {
+            findFileIn(exactName, r) != null || findFileIn(exactName, b) != null
+        } else {
+            findFileIn(exactName, bundledNames()) != null || findFileIn(exactName, remoteNames()) != null
+        }
+        if (!hasExact) com.snkb.chieftimer.update.RemoteIcons.ensureLevel(context, id, level)
     }
 
     private fun cachedLevelKey(id: Int, level: Int?): String? {
-        if (level != null) {
-            for (l in level downTo 1) {
-                cachedBitmapKey("${id}_$l")?.let { return it }
+        val warm = remote != null && bundledCache != null
+        val cacheKey = "L:$id:${level ?: -1}"
+        if (warm) {
+            resolvedKeyCache[cacheKey]?.let { cached ->
+                if (level != null && !cached.startsWith("${id}_${level}.")) {
+                    requestExactLevelIfMissing(id, level)
+                }
+                return cached.ifEmpty { null }
             }
         }
-        return cachedBitmapKey(id.toString())
+        var hit: String? = null
+        if (level != null) {
+            requestExactLevelIfMissing(id, level)
+            if (id in idsWithLevels()) {
+                for (l in level downTo 1) {
+                    hit = cachedBitmapKey("${id}_$l")
+                    if (hit != null) break
+                }
+            }
+        }
+        if (hit == null) hit = cachedBitmapKey(id.toString())
+        if (warm) resolvedKeyCache[cacheKey] = hit.orEmpty()
+        return hit
     }
 
     private fun cachedTownHallKey(level: Int?): String? {
@@ -1106,15 +1217,33 @@ class WidgetIcons private constructor(private val context: Context) {
     }
 
     fun bitmapForLevel(id: Int, level: Int?, sizePx: Int): Bitmap? {
+        resolvedKeyCache["L:$id:${level ?: -1}"]?.let { cached ->
+            if (level != null && !cached.startsWith("${id}_${level}.")) {
+                requestExactLevelIfMissing(id, level)
+            }
+            return if (cached.isEmpty()) null else bitmap(cached.substringBeforeLast('.'), sizePx)
+        }
         if (level != null) {
-            for (l in level downTo 1) bitmap("${id}_$l", sizePx)?.let { return it }
+            requestExactLevelIfMissing(id, level)
+            if (id in idsWithLevels()) {
+                for (l in level downTo 1) bitmap("${id}_$l", sizePx)?.let { return it }
+            }
         }
         return bitmap(id.toString(), sizePx)
     }
 
     fun imageBitmapForLevel(id: Int, level: Int?, sizePx: Int): ImageBitmap? {
+        resolvedKeyCache["L:$id:${level ?: -1}"]?.let { cached ->
+            if (level != null && !cached.startsWith("${id}_${level}.")) {
+                requestExactLevelIfMissing(id, level)
+            }
+            return if (cached.isEmpty()) null else imageBitmap(cached.substringBeforeLast('.'), sizePx)
+        }
         if (level != null) {
-            for (l in level downTo 1) imageBitmap("${id}_$l", sizePx)?.let { return it }
+            requestExactLevelIfMissing(id, level)
+            if (id in idsWithLevels()) {
+                for (l in level downTo 1) imageBitmap("${id}_$l", sizePx)?.let { return it }
+            }
         }
         return imageBitmap(id.toString(), sizePx)
     }
@@ -1157,10 +1286,15 @@ class WidgetIcons private constructor(private val context: Context) {
     }
 
     companion object {
+        private val LEVEL_NAME = Regex("^(\\d+)_\\d+\\.(?:webp|png)$")
         @Volatile private var instance: WidgetIcons? = null
 
         fun get(context: Context): WidgetIcons = instance ?: synchronized(this) {
             instance ?: WidgetIcons(context.applicationContext).also { instance = it }
+        }
+
+        fun trimIfInitialized(level: Int) {
+            instance?.trimMemory(level)
         }
     }
 }

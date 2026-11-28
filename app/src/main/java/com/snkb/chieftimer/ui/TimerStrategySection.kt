@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +50,8 @@ import com.snkb.chieftimer.core.CwlConflict
 import com.snkb.chieftimer.core.GameEvents
 import com.snkb.chieftimer.core.GameIds
 import com.snkb.chieftimer.core.HelperRole
+import com.snkb.chieftimer.core.HelperStatus
+import com.snkb.chieftimer.core.OreLeague
 import com.snkb.chieftimer.core.PotionSlotType
 import com.snkb.chieftimer.core.RoadToMaxCalc
 import com.snkb.chieftimer.core.RowKind
@@ -66,19 +71,18 @@ import com.snkb.chieftimer.update.ClashKingDatesStore
 import com.snkb.chieftimer.update.EventsStore
 import java.text.NumberFormat
 
-/** Compact status row for the village's Helpers (Apprentice Builder, Lab Assistant, Alchemist) with live recharge timer. */
+/** Compact status grid for the village's Helpers (Apprentice Builder, Lab Assistant, Alchemist, Prospector) with live recharge timer. */
 @Composable
-internal fun HelperCooldownRow(export: VillageExport?, now: Long) {
+internal fun HelperCooldownRow(export: VillageExport?, nowState: State<Long>) {
     val pal = LocalChiefPalette.current
     val dayUnit = stringResource(R.string.time_day_short)
-    // Only follow the 1s clock while at least one helper is actively recharging; freeze at rest once all are Ready!
-    val maxReadyAt = remember(export) {
-        export?.helpers?.filter { it.level > 0 && it.cooldown > 0 }?.maxOfOrNull { export.timestamp + it.cooldown } ?: 0L
-    }
-    val allReady = now >= maxReadyAt
-    val effectiveNow = remember(export, allReady) { if (allReady) maxReadyAt else now }.let { if (allReady) it else now }
-    val statuses = remember(export, effectiveNow) { StrategyPlanner.helperStatuses(export, effectiveNow) }
+    // Snapshot the unlocked helper list once per export so icons and grid containers never recompose on 1s ticks.
+    val statuses = remember(export) { StrategyPlanner.helperStatuses(export, 0L) }
     if (statuses.isEmpty()) return
+
+    val rows = remember(statuses) {
+        if (statuses.size > 3) statuses.chunked(2) else listOf(statuses)
+    }
 
     TavernStoneCard(contentPadding = PaddingValues(12.dp)) {
         ClashOutlinedText(
@@ -87,64 +91,114 @@ internal fun HelperCooldownRow(export: VillageExport?, now: Long) {
             color = pal.accentLight,
             strokeWidth = 3.8f,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            statuses.forEach { h ->
-                val titleRes = when (h.role) {
-                    HelperRole.APPRENTICE -> R.string.helper_apprentice_short
-                    HelperRole.LAB_ASSISTANT -> R.string.helper_lab_short
-                    HelperRole.ALCHEMIST -> R.string.helper_alchemist_short
-                }
-                val bmp = rememberGameIcon(h.dataId, null, 24.dp)
-                val ready = h.isReady
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(pal.barTrackBg)
-                        .border(1.dp, if (ready) TavernGreenLight.copy(alpha = 0.7f) else pal.barTrackRim, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 6.dp, vertical = 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            rows.forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                    ) {
-                        if (bmp != null) {
-                            Image(bmp, contentDescription = null, filterQuality = FilterQuality.High, modifier = Modifier.size(18.dp))
-                        }
-                        Text(
-                            text = stringResource(titleRes),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
+                    rowItems.forEach { h ->
+                        HelperStatusCell(
+                            h = h,
+                            nowState = nowState,
+                            dayUnit = dayUnit,
+                            trackBg = pal.barTrackBg,
+                            trackRim = pal.barTrackRim,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.helper_level_n, h.level),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = if (ready) stringResource(R.string.helper_ready_now)
-                        else stringResource(R.string.helper_ready_in, Countdown.text(h.remainingCooldownSec, dayUnit)),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.5.sp),
-                        color = if (ready) TavernGreenLight else TavernGoldLight,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
+                    if (rows.size > 1 && rowItems.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun HelperStatusCell(
+    h: HelperStatus,
+    nowState: State<Long>,
+    dayUnit: String,
+    trackBg: Color,
+    trackRim: Color,
+    modifier: Modifier = Modifier,
+) {
+    val bmp = rememberGameIcon(h.dataId, null, 24.dp)
+    val isReady by remember(nowState, h.readyAt) {
+        derivedStateOf { h.readyAt <= 0L || nowState.value >= h.readyAt }
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(trackBg)
+            .border(1.dp, if (isReady) TavernGreenLight.copy(alpha = 0.7f) else trackRim, RoundedCornerShape(10.dp))
+            .padding(horizontal = 6.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        ) {
+            if (bmp != null) {
+                Image(bmp, contentDescription = null, filterQuality = FilterQuality.High, modifier = Modifier.size(18.dp))
+            }
+            Text(
+                text = stringResource(helperRoleShortRes(h.role)),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Text(
+            text = stringResource(R.string.helper_level_n, h.level),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+        )
+        HelperCooldownLeafText(
+            readyAt = h.readyAt,
+            nowState = nowState,
+            dayUnit = dayUnit,
+        )
+    }
+}
+
+@Composable
+private fun HelperCooldownLeafText(
+    readyAt: Long,
+    nowState: State<Long>,
+    dayUnit: String,
+) {
+    val readyText = stringResource(R.string.helper_ready_now)
+    val context = LocalContext.current
+    val statusState by remember(readyAt, nowState, dayUnit, readyText) {
+        derivedStateOf {
+            val rem = (readyAt - nowState.value).coerceAtLeast(0L)
+            if (rem <= 0L) true to readyText
+            else false to context.getString(R.string.helper_ready_in, Countdown.text(rem, dayUnit))
+        }
+    }
+    Text(
+        text = statusState.second,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.5.sp),
+        color = if (statusState.first) TavernGreenLight else TavernGoldLight,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+    )
+}
+
+private fun helperRoleShortRes(role: HelperRole): Int = when (role) {
+    HelperRole.APPRENTICE -> R.string.helper_apprentice_short
+    HelperRole.LAB_ASSISTANT -> R.string.helper_lab_short
+    HelperRole.ALCHEMIST -> R.string.helper_alchemist_short
+    HelperRole.PROSPECTOR -> R.string.helper_prospector_short
 }
 
 /**
@@ -248,7 +302,7 @@ internal fun TimerStrategyCard(
                     when (tab) {
                         0 -> BuilderScheduleContent(builderAnalysis, now, dayUnit)
                         1 -> MagicSimulatorContent(export, appState, nowMinute * 60L, names, dayUnit)
-                        2 -> CwlConflictsContent(cwlConflicts, dayUnit)
+                        2 -> CwlConflictsContent(cwlConflicts, export, model.buildersTotal, names, dayUnit)
                         else -> AlchemistContent(export, nowMinute * 60L)
                     }
                 }
@@ -563,12 +617,158 @@ private fun MagicSimulatorContent(
                 }
             }
         }
+        if (export != null) {
+            val gemReport = remember(export) { StrategyPlanner.gemEconomyAnalysis(export) }
+            val nf = remember { NumberFormat.getIntegerInstance() }
+            Text(
+                text = stringResource(R.string.helper_gems_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(pal.barTrackBg)
+                    .border(
+                        1.dp,
+                        if (gemReport.totalHelperGemsLeft <= 0) TavernGreenLight.copy(alpha = 0.65f) else pal.barTrackRim,
+                        RoundedCornerShape(8.dp),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (gemReport.totalHelperGemsLeft <= 0 || gemReport.nextBestRole == null) {
+                    Text(
+                        text = stringResource(R.string.helper_gems_all_max),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = TavernGreenLight,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.helper_gems_left, nf.format(gemReport.totalHelperGemsLeft)),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.helper_gems_next,
+                            stringResource(helperRoleShortRes(gemReport.nextBestRole)),
+                            nf.format(gemReport.nextBestCostGems),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TavernGoldLight,
+                    )
+                }
+            }
+
+            val dataVersion = MaxDataStore.version
+            val maxData = remember(dataVersion) { MaxDataStore.get(context) }
+            val road = remember(export, dataVersion) { RoadToMaxCalc.compute(maxData, export) }
+            val equipmentOverview = remember(road, dataVersion) {
+                road?.let { StrategyPlanner.equipmentOverview(it, maxData, names) }
+            }
+            val totalOresNeeded = (equipmentOverview?.totalShinyLeft ?: 0L) +
+                (equipmentOverview?.totalGlowyLeft ?: 0L) +
+                (equipmentOverview?.totalStarryLeft ?: 0L)
+            if (equipmentOverview != null && totalOresNeeded > 0L) {
+                var leagueName by rememberSaveable { mutableStateOf(OreLeague.TITAN.name) }
+                val league = OreLeague.entries.firstOrNull { it.name == leagueName } ?: OreLeague.TITAN
+                var wars by rememberSaveable { mutableIntStateOf(2) }
+                val hasProspector = (export.helper(GameIds.HELPER_PROSPECTOR)?.level ?: 0) > 0
+                var includeProspector by rememberSaveable(export.timestamp) { mutableStateOf(hasProspector) }
+                val oreEstimate = remember(equipmentOverview, league, wars, includeProspector) {
+                    StrategyPlanner.estimateOreDays(
+                        neededShiny = equipmentOverview.totalShinyLeft,
+                        neededGlowy = equipmentOverview.totalGlowyLeft,
+                        neededStarry = equipmentOverview.totalStarryLeft,
+                        league = league,
+                        warsPerWeek = wars,
+                        includeProspector = includeProspector,
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.ore_forecast_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OreLeague.entries.forEach { lg ->
+                        TavernFilterPill(
+                            label = stringResource(strategyOreLeagueLabel(lg)),
+                            selected = league == lg,
+                            onClick = { leagueName = lg.name },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.ore_wars_week),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    listOf(0, 2, 3).forEach { w ->
+                        TavernFilterPill(
+                            label = "$w",
+                            selected = wars == w,
+                            onClick = { wars = w },
+                        )
+                    }
+                }
+                TavernFilterPill(
+                    label = stringResource(R.string.ore_include_prospector),
+                    selected = includeProspector,
+                    onClick = { includeProspector = !includeProspector },
+                )
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(pal.barTrackBg)
+                        .border(1.dp, pal.barTrackRim, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = if (oreEstimate.totalDays >= 999) {
+                            stringResource(R.string.ore_forecast_need_war)
+                        } else {
+                            stringResource(R.string.ore_forecast_days, oreEstimate.totalDays)
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = TavernGoldLight,
+                    )
+                    Text(
+                        text = "${stringResource(R.string.ore_shiny)}: ${oreEstimate.daysForShiny}d · " +
+                            "${stringResource(R.string.ore_glowy)}: ${oreEstimate.daysForGlowy}d · " +
+                            "${stringResource(R.string.ore_starry)}: ${oreEstimate.daysForStarry}d",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         Text(
             text = stringResource(R.string.helper_goblin_note),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+private fun strategyOreLeagueLabel(lg: OreLeague): Int = when (lg) {
+    OreLeague.GOLD -> R.string.league_gold
+    OreLeague.CRYSTAL -> R.string.league_crystal
+    OreLeague.MASTER -> R.string.league_master
+    OreLeague.CHAMPION -> R.string.league_champion
+    OreLeague.TITAN -> R.string.league_titan
+    OreLeague.LEGEND -> R.string.league_legend
 }
 
 private fun bookKindRes(b: BookCandidate): Int = when (b.bookKind) {
@@ -579,57 +779,116 @@ private fun bookKindRes(b: BookCandidate): Int = when (b.bookKind) {
 }
 
 @Composable
-private fun CwlConflictsContent(conflicts: List<CwlConflict>, dayUnit: String) {
+private fun CwlConflictsContent(
+    conflicts: List<CwlConflict>,
+    export: VillageExport?,
+    buildersTotal: Int,
+    names: com.snkb.chieftimer.core.NameMap,
+    dayUnit: String,
+) {
+    val context = LocalContext.current
     val pal = LocalChiefPalette.current
-    if (conflicts.isEmpty()) {
-        Text(
-            text = stringResource(R.string.strategy_cwl_clear),
-            style = MaterialTheme.typography.bodySmall,
-            color = TavernGreenLight,
-        )
-        return
+    val dataVersion = MaxDataStore.version
+    val maxData = remember(dataVersion) { MaxDataStore.get(context) }
+    val road = remember(export, dataVersion) { export?.let { RoadToMaxCalc.compute(maxData, it) } }
+    val medalsReport = remember(road, dataVersion, buildersTotal) {
+        road?.let { StrategyPlanner.analyzeCwlMedals(it, maxData, names, buildersTotal) }
     }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.strategy_cwl_explain),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        conflicts.forEach { c ->
-            val msg = if (c.cwlActiveNow) {
-                stringResource(R.string.cwl_badge_active, Countdown.text(c.overlapSec, dayUnit))
-            } else {
-                stringResource(R.string.cwl_badge_overlap, Countdown.text(c.overlapSec, dayUnit))
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(pal.barTrackBg)
-                    .border(1.dp, if (c.isHero) TavernGold else pal.barTrackRim, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+        if (conflicts.isEmpty()) {
+            Text(
+                text = stringResource(R.string.strategy_cwl_clear),
+                style = MaterialTheme.typography.bodySmall,
+                color = TavernGreenLight,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.strategy_cwl_explain),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            conflicts.forEach { c ->
+                val msg = if (c.cwlActiveNow) {
+                    stringResource(R.string.cwl_badge_active, Countdown.text(c.overlapSec, dayUnit))
+                } else {
+                    stringResource(R.string.cwl_badge_overlap, Countdown.text(c.overlapSec, dayUnit))
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(pal.barTrackBg)
+                        .border(1.dp, if (c.isHero) TavernGold else pal.barTrackRim, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "${c.name} ➛ ${c.targetLevel}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = formatTimestamp(c.finishAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(
-                        text = "${c.name} ➛ ${c.targetLevel}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = formatTimestamp(c.finishAt),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = msg,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (c.isHero) TavernGoldLight else pal.accentLight,
                     )
                 }
+            }
+        }
+
+        if (medalsReport != null) {
+            val breakEvenText = Countdown.text(medalsReport.fourPotionsTotalBuilderSec, dayUnit)
+            Text(
+                text = stringResource(R.string.strategy_cwl_medals_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (medalsReport.candidates.isEmpty()) {
                 Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (c.isHero) TavernGoldLight else pal.accentLight,
+                    text = stringResource(R.string.strategy_cwl_medals_potions_win, breakEvenText),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TavernGreenLight,
                 )
+            } else {
+                Text(
+                    text = stringResource(R.string.strategy_cwl_medals_breakeven, medalsReport.builders, breakEvenText),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                medalsReport.candidates.forEach { c ->
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(pal.barTrackBg)
+                            .border(1.dp, pal.barTrackRim, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.strategy_cwl_medals_row,
+                                c.name,
+                                c.targetLevel,
+                                Countdown.text(c.seconds, dayUnit),
+                                c.hoursSavedVsPotions,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TavernGoldLight,
+                        )
+                    }
+                }
             }
         }
     }

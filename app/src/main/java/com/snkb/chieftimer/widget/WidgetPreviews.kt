@@ -53,35 +53,37 @@ object WidgetPreviews {
     /** Builds and registers themed & localized picker previews on Android 15+ (no-op on older versions). */
     fun update(context: Context, theme: String, force: Boolean = false) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
-        val app = context.applicationContext
-        val lang = LanguageManager.language(app)
-        val lctx = LanguageManager.wrap(app)
-        val pal = WidgetRenderer(app).palette(theme)
-        val sig = previewSignature(theme, lang, pal.panel, pal.gold, pal.sub, pal.isMaterial)
-        if (!force && lastSignature == sig) return
+        synchronized(this) {
+            val app = context.applicationContext
+            val lang = LanguageManager.language(app)
+            val lctx = LanguageManager.wrap(app)
+            val pal = WidgetRenderer(app).palette(theme)
+            val sig = previewSignature(theme, lang, pal.panel, pal.gold, pal.sub, pal.isMaterial)
+            if (!force && lastSignature == sig) return
 
-        val manager = AppWidgetManager.getInstance(app) ?: return
-        val rootRv = buildRootPreview(app, lctx, pal)
-        val roadRv = buildRoadPreview(app, lctx, pal)
+            val manager = AppWidgetManager.getInstance(app) ?: return
+            val rootRv = buildRootPreview(app, lctx, pal)
+            val roadRv = buildRoadPreview(app, lctx, pal)
 
-        val rootOk = runCatching {
-            manager.setWidgetPreview(
-                ComponentName(app, ChiefWidgetReceiver::class.java),
-                AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
-                rootRv,
-            )
-        }.getOrDefault(false)
+            val rootOk = runCatching {
+                manager.setWidgetPreview(
+                    ComponentName(app, ChiefWidgetReceiver::class.java),
+                    AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+                    rootRv,
+                )
+            }.getOrDefault(false)
 
-        val roadOk = runCatching {
-            manager.setWidgetPreview(
-                ComponentName(app, RoadWidgetReceiver::class.java),
-                AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
-                roadRv,
-            )
-        }.getOrDefault(false)
+            val roadOk = runCatching {
+                manager.setWidgetPreview(
+                    ComponentName(app, RoadWidgetReceiver::class.java),
+                    AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+                    roadRv,
+                )
+            }.getOrDefault(false)
 
-        if (rootOk && roadOk) {
-            lastSignature = sig
+            if (rootOk && roadOk) {
+                lastSignature = sig
+            }
         }
     }
 

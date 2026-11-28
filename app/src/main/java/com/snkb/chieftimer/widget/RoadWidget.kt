@@ -138,7 +138,7 @@ object RoadWidgetUpdater {
             val pal = renderer.palette(theme)
             val signature = Objects.hash(road, theme, pal.gold, pal.sub, widthDp >= WIDE_DP, tag, name, builders, multi, Locale.getDefault())
             if (!force && lastDrawn[id] == signature) continue
-            runCatching { manager.updateAppWidget(id, render(app, renderer, road, theme, widthDp >= WIDE_DP, name, builders, id, multi)) }
+            runCatching { manager.updateAppWidget(id, render(app, renderer, road, theme, widthDp >= WIDE_DP, name, builders, id, multi, tag)) }
                 .onSuccess { lastDrawn[id] = signature }
         }
         return ids.size
@@ -154,6 +154,7 @@ object RoadWidgetUpdater {
         builders: Int,
         appWidgetId: Int,
         multipleAccounts: Boolean,
+        accountTag: String? = null,
     ): RemoteViews {
         val ctx = LanguageManager.wrap(context)
         val t = renderer.palette(theme)
@@ -188,11 +189,15 @@ object RoadWidgetUpdater {
         val switchTag = if (multipleAccounts) " ⇄" else null
         val head = listOfNotNull(name, ctx.getString(R.string.road_widget_title), thPrefix).joinToString(" · ") + (switchTag ?: "")
         rv.setTextViewText(R.id.who, head)
-        rv.setOnClickPendingIntent(R.id.panel, openAppIntent(context))
+        val openApp = openAppIntent(context, accountTag)
+        rv.setOnClickPendingIntent(R.id.panel, openApp)
         if (multipleAccounts && appWidgetId > 0) {
             val sw = switchRoadAccountIntent(context, appWidgetId)
             rv.setOnClickPendingIntent(R.id.who, sw)
             rv.setOnClickPendingIntent(R.id.who_th_icon, sw)
+        } else {
+            rv.setOnClickPendingIntent(R.id.who, openApp)
+            rv.setOnClickPendingIntent(R.id.who_th_icon, openApp)
         }
 
         fun row(label: String, value: String, building: Int?, drawable: Int?): RemoteViews {
@@ -235,11 +240,8 @@ object RoadWidgetUpdater {
         return if (days >= 1) String.format(Locale.US, "%,d %s", days, dayUnit) else Countdown.text(seconds, dayUnit)
     }
 
-    private fun openAppIntent(context: Context): PendingIntent {
-        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent(context, com.snkb.chieftimer.MainActivity::class.java)
-        return PendingIntent.getActivity(context, 10, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
+    private fun openAppIntent(context: Context, accountTag: String? = null): PendingIntent =
+        WidgetRenderer.openAppPendingIntent(context, 10, accountTag)
 
     private fun switchRoadAccountIntent(context: Context, appWidgetId: Int): PendingIntent {
         val intent = Intent(context, WidgetInternalReceiver::class.java)

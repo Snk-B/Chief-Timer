@@ -9,6 +9,8 @@ import com.snkb.chieftimer.core.describe
 import com.snkb.chieftimer.core.normalizeTag
 import com.snkb.chieftimer.data.Names
 import com.snkb.chieftimer.data.StateRepository
+import com.snkb.chieftimer.os.StatusTileService
+import com.snkb.chieftimer.os.VillageShortcuts
 import com.snkb.chieftimer.widget.WidgetUpdater
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -121,6 +123,8 @@ object SyncRunner {
         }
         repo.log(source, result.ok, result.message)
         refreshWidgets(app, source)
+        runCatching { VillageShortcuts.refresh(app) }
+        runCatching { StatusTileService.requestUpdate(app) }
         result
     }
 

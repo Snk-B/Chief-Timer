@@ -41,7 +41,7 @@ import com.snkb.chieftimer.notify.Notifier
 import com.snkb.chieftimer.ui.theme.LocalChiefPalette
 import com.snkb.chieftimer.widget.WidgetAlarm
 
-private enum class Need(@StringRes val title: Int, @StringRes val why: Int) {
+internal enum class Need(@StringRes val title: Int, @StringRes val why: Int) {
     NOTIFICATIONS(R.string.perm_notifications, R.string.perm_notifications_why),
     ALARMS(R.string.perm_alarms, R.string.perm_alarms_why),
     BATTERY(R.string.perm_battery, R.string.perm_battery_why),
@@ -49,7 +49,7 @@ private enum class Need(@StringRes val title: Int, @StringRes val why: Int) {
 }
 
 /** What is switched off right now. Android only lets the user switch these on in system settings. */
-private fun missing(context: Context): List<Need> = buildList {
+internal fun missing(context: Context): List<Need> = buildList {
     if (!Notifier.allowed(context)) add(Need.NOTIFICATIONS)
     if (!WidgetAlarm.canScheduleExact(context)) add(Need.ALARMS)
     val power = runCatching { context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) }.getOrNull()
@@ -58,6 +58,37 @@ private fun missing(context: Context): List<Need> = buildList {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
         runCatching { !context.packageManager.isAutoRevokeWhitelisted }.getOrDefault(false)
     ) add(Need.UNUSED)
+}
+
+internal fun openBatteryOptimizationPrompt(context: Context) {
+    val pkg = Uri.parse("package:${context.packageName}")
+    // Start without NEW_TASK when launched from an interactive UI context so the system Allow dialog overlays the app cleanly.
+    val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
+    if (runCatching { context.startActivity(direct) }.isSuccess) return
+    val fallbackSettings = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+    open(context, fallbackSettings)
+}
+
+internal fun fixNeed(
+    context: Context,
+    need: Need,
+    notificationsAsked: Boolean,
+    askNotifications: () -> Unit,
+) {
+    val pkg = Uri.parse("package:${context.packageName}")
+    when (need) {
+        Need.NOTIFICATIONS ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsAsked) {
+                askNotifications()
+            } else {
+                open(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            }
+        Need.ALARMS ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) open(context, Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))
+        Need.BATTERY -> openBatteryOptimizationPrompt(context)
+        Need.UNUSED ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) open(context, Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, pkg))
+    }
 }
 
 private fun open(context: Context, intent: Intent) {
@@ -72,7 +103,7 @@ private fun open(context: Context, intent: Intent) {
  * unrestricted battery, or unused-app hibernation need attention, presenting a 3D Chief Timer checklist.
  */
 @Composable
-fun PermissionPrompt() {
+fun PermissionPrompt(enabled: Boolean = true) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val pal = LocalChiefPalette.current
@@ -90,24 +121,11 @@ fun PermissionPrompt() {
         }
     }
     val needs = remember(tick) { missing(context) }
-    if (later || needs.isEmpty()) return
+    if (!enabled || later || needs.isEmpty()) return
 
-    fun fix(need: Need) {
-        val pkg = Uri.parse("package:${context.packageName}")
-        when (need) {
-            Need.NOTIFICATIONS ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !asked) {
-                    asked = true
-                    ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    open(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                }
-            Need.ALARMS ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) open(context, Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))
-            Need.BATTERY -> open(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            Need.UNUSED ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) open(context, Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, pkg))
-        }
+    fun fix(need: Need) = fixNeed(context, need, asked) {
+        asked = true
+        ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     AlertDialog(

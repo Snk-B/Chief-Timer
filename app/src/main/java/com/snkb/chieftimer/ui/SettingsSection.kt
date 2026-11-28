@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -83,168 +84,6 @@ fun LazyListScope.settingsSectionItems(
 ) {
     val b = settings.boosts
     fun boosts(f: (BoostSettings) -> BoostSettings) = onChange { it.copy(boosts = f(it.boosts)) }
-
-    item(key = "settings_gold_pass") {
-        val context = LocalContext.current
-        SectionCard(stringResource(R.string.settings_section_gold_pass)) {
-            val gpScope = rememberCoroutineScope()
-            var gpOpen by remember { mutableStateOf(false) }
-            val gp = remember(selectedTag, GoldPassStore.version) { GoldPassStore.answer(context, selectedTag) }
-            Text(
-                if (gp.month == null) stringResource(R.string.gold_pass_not_set)
-                else if (gp.gold) stringResource(R.string.gold_pass_summary_gold, gp.builder, gp.research)
-                else stringResource(R.string.gold_pass_silver_summary),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Clash3DButton(onClick = { gpOpen = true }, style = ClashButtonStyle.GOLD) {
-                ClashOutlinedText(stringResource(R.string.gold_pass_change), fontSize = 14.sp)
-            }
-            var gpAsk by remember { mutableStateOf(GoldPassStore.askMonthly(context)) }
-            SwitchRow(stringResource(R.string.gold_pass_ask_monthly), gpAsk) { on -> gpAsk = on; GoldPassStore.setAskMonthly(context, on) }
-            if (gpOpen) {
-                GoldPassDialog(
-                    initial = gp,
-                    laterLabel = stringResource(android.R.string.cancel),
-                    onSave = { gold, br, rr ->
-                        GoldPassStore.save(context, selectedTag, GoldPassLogic.monthKey(System.currentTimeMillis() / 1000L), gold, br, rr)
-                        gpOpen = false
-                        gpScope.launch { SyncRunner.refreshWidgets(context.applicationContext, "settings") }
-                    },
-                    onLater = { gpOpen = false },
-                )
-            }
-        }
-    }
-
-    item(key = "settings_clock_tower") {
-        val context = LocalContext.current
-        val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
-        SectionCard(stringResource(R.string.settings_section_clock_tower)) {
-            val ctScope = rememberCoroutineScope()
-            var ctTrack by remember { mutableStateOf(ClockTowerTracking.enabled(context)) }
-            SwitchRow(stringResource(R.string.settings_clock_tower), ctTrack) { on ->
-                ctTrack = on
-                ClockTowerTracking.setEnabled(context, on)
-                ctScope.launch { SyncRunner.refreshWidgets(context.applicationContext, "settings") }
-            }
-            Text(stringResource(R.string.settings_clock_tower_desc), style = MaterialTheme.typography.bodyMedium, color = bodyColor)
-            var ctAlert by remember { mutableStateOf(ClockTowerTracking.alertEnabled(context)) }
-            SwitchRow(stringResource(R.string.settings_clock_tower_alert), ctAlert) { on ->
-                ctAlert = on
-                ClockTowerTracking.setAlertEnabled(context, on)
-                ctScope.launch { SyncRunner.refreshWidgets(context.applicationContext, "settings") }
-            }
-            Text(stringResource(R.string.settings_clock_tower_alert_desc), style = MaterialTheme.typography.bodyMedium, color = bodyColor)
-        }
-    }
-
-    item(key = "settings_sync") {
-        val context = LocalContext.current
-        val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
-        SectionCard(stringResource(R.string.settings_section_sync)) {
-            var autoClip by remember { mutableStateOf(ClipboardAutoSync.enabled(context)) }
-            SwitchRow(stringResource(R.string.settings_auto_clipboard), autoClip) { on ->
-                autoClip = on
-                ClipboardAutoSync.setEnabled(context, on)
-            }
-            Text(
-                stringResource(R.string.settings_auto_clipboard_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = bodyColor,
-            )
-        }
-    }
-
-    item(key = "settings_companion") {
-        val context = LocalContext.current
-        val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
-        val resumeTick = rememberResumeTick()
-        var permissionTick by remember { mutableIntStateOf(0) }
-        val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionTick++ }
-        val notificationsAllowed = remember(resumeTick, permissionTick) { Notifier.allowed(context) }
-        SectionCard(stringResource(R.string.companion_section)) {
-            var compOn by remember { mutableStateOf(CompanionPrefs.enabled(context)) }
-            val overlayOn = remember(resumeTick, permissionTick) { CompanionPrefs.overlayAllowed(context) }
-            val usageOn = remember(resumeTick, permissionTick) { CompanionPrefs.usageAccessAllowed(context) }
-            LaunchedEffect(compOn, overlayOn, usageOn) {
-                if (compOn) CompanionService.sync(context) else CompanionService.stop(context)
-            }
-            SwitchRow(stringResource(R.string.companion_enable), compOn) { on ->
-                compOn = on
-                CompanionPrefs.setEnabled(context, on)
-                if (on) CompanionService.sync(context) else CompanionService.stop(context)
-                CompanionService.refresh()
-            }
-            Text(
-                stringResource(R.string.companion_enable_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = bodyColor,
-            )
-            AnimatedVisibility(visible = compOn) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    var barOn by remember { mutableStateOf(CompanionPrefs.bar(context)) }
-                    SwitchRow(stringResource(R.string.companion_bar), barOn) { on ->
-                        barOn = on
-                        CompanionPrefs.setBar(context, on)
-                        CompanionService.refresh()
-                    }
-                    Text(
-                        stringResource(R.string.companion_bar_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = bodyColor,
-                    )
-                    var notifOn by remember { mutableStateOf(CompanionPrefs.notification(context)) }
-                    SwitchRow(stringResource(R.string.companion_notification), notifOn) { on ->
-                        notifOn = on
-                        CompanionPrefs.setNotification(context, on)
-                        CompanionService.refresh()
-                    }
-                    Text(
-                        stringResource(if (overlayOn) R.string.companion_overlay_on else R.string.companion_overlay_off),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (overlayOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
-                    Clash3DButton(
-                        onClick = { openOverlaySettings(context); permissionTick++ },
-                        style = if (overlayOn) ClashButtonStyle.STONE else ClashButtonStyle.GOLD,
-                    ) {
-                        ClashOutlinedText(stringResource(R.string.companion_open_overlay), fontSize = 13.5.sp)
-                    }
-                    Text(
-                        stringResource(if (usageOn) R.string.companion_usage_on else R.string.companion_usage_off),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (usageOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Clash3DButton(
-                        onClick = { openUsageAccessSettings(context); permissionTick++ },
-                        style = if (usageOn) ClashButtonStyle.STONE else ClashButtonStyle.GOLD,
-                    ) {
-                        ClashOutlinedText(stringResource(R.string.companion_open_usage), fontSize = 13.5.sp)
-                    }
-                    if (!notificationsAllowed && notifOn) {
-                        Text(stringResource(R.string.companion_notif_missing), color = MaterialTheme.colorScheme.error)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            Clash3DButton(
-                                onClick = { askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                                style = ClashButtonStyle.GOLD,
-                            ) {
-                                ClashOutlinedText(stringResource(R.string.companion_grant_notif), fontSize = 13.5.sp)
-                            }
-                        }
-                    }
-                    Text(
-                        stringResource(R.string.companion_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = bodyColor,
-                    )
-                    Clash3DButton(onClick = { openAppSettings(context) }, style = ClashButtonStyle.STONE) {
-                        ClashOutlinedText(stringResource(R.string.companion_open_app_info), fontSize = 13.5.sp)
-                    }
-                }
-            }
-        }
-    }
 
     item(key = "settings_notifications") {
         val context = LocalContext.current
@@ -393,7 +232,7 @@ fun LazyListScope.settingsSectionItems(
                 style = MaterialTheme.typography.bodyMedium,
                 color = bodyColor,
             )
-            Clash3DButton(onClick = { openAppSettings(context) }, style = ClashButtonStyle.STONE) {
+            Clash3DButton(onClick = { openBatteryOptimizationPrompt(context) }, style = ClashButtonStyle.STONE) {
                 ClashOutlinedText(stringResource(R.string.settings_battery_btn), fontSize = 13.5.sp)
             }
         }
@@ -402,6 +241,168 @@ fun LazyListScope.settingsSectionItems(
     item(key = "settings_event_alerts") {
         SectionCard(stringResource(R.string.ev_settings_title)) {
             EventAlertsControlsContent()
+        }
+    }
+
+    item(key = "settings_clock_tower") {
+        val context = LocalContext.current
+        val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
+        SectionCard(stringResource(R.string.settings_section_clock_tower)) {
+            val ctScope = rememberCoroutineScope()
+            var ctTrack by remember { mutableStateOf(ClockTowerTracking.enabled(context)) }
+            SwitchRow(stringResource(R.string.settings_clock_tower), ctTrack) { on ->
+                ctTrack = on
+                ClockTowerTracking.setEnabled(context, on)
+                ctScope.launch { SyncRunner.refreshWidgets(context.applicationContext, "settings") }
+            }
+            Text(stringResource(R.string.settings_clock_tower_desc), style = MaterialTheme.typography.bodyMedium, color = bodyColor)
+            var ctAlert by remember { mutableStateOf(ClockTowerTracking.alertEnabled(context)) }
+            SwitchRow(stringResource(R.string.settings_clock_tower_alert), ctAlert) { on ->
+                ctAlert = on
+                ClockTowerTracking.setAlertEnabled(context, on)
+                ctScope.launch { SyncRunner.refreshWidgets(context.applicationContext, "settings") }
+            }
+            Text(stringResource(R.string.settings_clock_tower_alert_desc), style = MaterialTheme.typography.bodyMedium, color = bodyColor)
+        }
+    }
+
+    item(key = "settings_gold_pass") {
+        val context = LocalContext.current
+        SectionCard(stringResource(R.string.settings_section_gold_pass)) {
+            val gpScope = rememberCoroutineScope()
+            var gpOpen by remember { mutableStateOf(false) }
+            val gp = remember(selectedTag, GoldPassStore.version) { GoldPassStore.answer(context, selectedTag) }
+            Text(
+                if (gp.month == null) stringResource(R.string.gold_pass_not_set)
+                else if (gp.gold) stringResource(R.string.gold_pass_summary_gold, gp.builder, gp.research)
+                else stringResource(R.string.gold_pass_silver_summary),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Clash3DButton(onClick = { gpOpen = true }, style = ClashButtonStyle.GOLD) {
+                ClashOutlinedText(stringResource(R.string.gold_pass_change), fontSize = 14.sp)
+            }
+            var gpAsk by remember { mutableStateOf(GoldPassStore.askMonthly(context)) }
+            SwitchRow(stringResource(R.string.gold_pass_ask_monthly), gpAsk) { on -> gpAsk = on; GoldPassStore.setAskMonthly(context, on) }
+            if (gpOpen) {
+                GoldPassDialog(
+                    initial = gp,
+                    laterLabel = stringResource(android.R.string.cancel),
+                    onSave = { gold, br, rr ->
+                        GoldPassStore.save(context, selectedTag, GoldPassLogic.monthKey(System.currentTimeMillis() / 1000L), gold, br, rr)
+                        gpOpen = false
+                        gpScope.launch { SyncRunner.refreshWidgets(context.applicationContext, "settings") }
+                    },
+                    onLater = { gpOpen = false },
+                )
+            }
+        }
+    }
+
+    item(key = "settings_sync") {
+        val context = LocalContext.current
+        val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
+        SectionCard(stringResource(R.string.settings_section_sync)) {
+            var autoClip by remember { mutableStateOf(ClipboardAutoSync.enabled(context)) }
+            SwitchRow(stringResource(R.string.settings_auto_clipboard), autoClip) { on ->
+                autoClip = on
+                ClipboardAutoSync.setEnabled(context, on)
+            }
+            Text(
+                stringResource(R.string.settings_auto_clipboard_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = bodyColor,
+            )
+        }
+    }
+
+    item(key = "settings_companion") {
+        val context = LocalContext.current
+        val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
+        val resumeTick = rememberResumeTick()
+        var permissionTick by remember { mutableIntStateOf(0) }
+        val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionTick++ }
+        val notificationsAllowed = remember(resumeTick, permissionTick) { Notifier.allowed(context) }
+        SectionCard(stringResource(R.string.companion_section)) {
+            var compOn by remember { mutableStateOf(CompanionPrefs.enabled(context)) }
+            val overlayOn = remember(resumeTick, permissionTick) { CompanionPrefs.overlayAllowed(context) }
+            val usageOn = remember(resumeTick, permissionTick) { CompanionPrefs.usageAccessAllowed(context) }
+            LaunchedEffect(compOn, overlayOn, usageOn) {
+                if (compOn) CompanionService.sync(context) else CompanionService.stop(context)
+            }
+            SwitchRow(stringResource(R.string.companion_enable), compOn) { on ->
+                compOn = on
+                CompanionPrefs.setEnabled(context, on)
+                if (on) CompanionService.sync(context) else CompanionService.stop(context)
+                CompanionService.refresh()
+            }
+            Text(
+                stringResource(R.string.companion_enable_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = bodyColor,
+            )
+            AnimatedVisibility(visible = compOn) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    var barOn by remember { mutableStateOf(CompanionPrefs.bar(context)) }
+                    SwitchRow(stringResource(R.string.companion_bar), barOn) { on ->
+                        barOn = on
+                        CompanionPrefs.setBar(context, on)
+                        CompanionService.refresh()
+                    }
+                    Text(
+                        stringResource(R.string.companion_bar_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = bodyColor,
+                    )
+                    var notifOn by remember { mutableStateOf(CompanionPrefs.notification(context)) }
+                    SwitchRow(stringResource(R.string.companion_notification), notifOn) { on ->
+                        notifOn = on
+                        CompanionPrefs.setNotification(context, on)
+                        CompanionService.refresh()
+                    }
+                    Text(
+                        stringResource(if (overlayOn) R.string.companion_overlay_on else R.string.companion_overlay_off),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (overlayOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                    Clash3DButton(
+                        onClick = { openOverlaySettings(context); permissionTick++ },
+                        style = if (overlayOn) ClashButtonStyle.STONE else ClashButtonStyle.GOLD,
+                    ) {
+                        ClashOutlinedText(stringResource(R.string.companion_open_overlay), fontSize = 13.5.sp)
+                    }
+                    Text(
+                        stringResource(if (usageOn) R.string.companion_usage_on else R.string.companion_usage_off),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (usageOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Clash3DButton(
+                        onClick = { openUsageAccessSettings(context); permissionTick++ },
+                        style = if (usageOn) ClashButtonStyle.STONE else ClashButtonStyle.GOLD,
+                    ) {
+                        ClashOutlinedText(stringResource(R.string.companion_open_usage), fontSize = 13.5.sp)
+                    }
+                    if (!notificationsAllowed && notifOn) {
+                        Text(stringResource(R.string.companion_notif_missing), color = MaterialTheme.colorScheme.error)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Clash3DButton(
+                                onClick = { askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                                style = ClashButtonStyle.GOLD,
+                            ) {
+                                ClashOutlinedText(stringResource(R.string.companion_grant_notif), fontSize = 13.5.sp)
+                            }
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.companion_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = bodyColor,
+                    )
+                    Clash3DButton(onClick = { openAppSettings(context) }, style = ClashButtonStyle.STONE) {
+                        ClashOutlinedText(stringResource(R.string.companion_open_app_info), fontSize = 13.5.sp)
+                    }
+                }
+            }
         }
     }
 
@@ -432,6 +433,7 @@ fun LazyListScope.settingsSectionItems(
             HoursSetting(stringResource(R.string.potion_soup), b.studySoupSavingSec, 1..23) { value -> boosts { it.copy(studySoupSavingSec = value) } }
             HoursSetting(stringResource(R.string.potion_research), b.researchPotionSavingSec, 1..47) { value -> boosts { it.copy(researchPotionSavingSec = value) } }
             HoursSetting(stringResource(R.string.potion_pet), b.petPotionSavingSec, 1..47) { value -> boosts { it.copy(petPotionSavingSec = value) } }
+            HoursSetting(stringResource(R.string.potion_clock_tower), b.clockTowerPotionSavingSec, 1..47) { value -> boosts { it.copy(clockTowerPotionSavingSec = value) } }
         }
     }
 
@@ -670,11 +672,16 @@ private fun SettingRow(title: String, value: String, description: String? = null
 @Composable
 fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val pal = LocalChiefPalette.current
+    val spring = remember { androidx.compose.animation.core.Animatable(1f) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .glassTouch(spring, 1.14f)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 8.dp),
     ) {
         Text(
             text = label,
@@ -685,6 +692,7 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
         Switch(
             checked = checked,
             onCheckedChange = null,
+            modifier = Modifier.graphicsLayer { scaleX = spring.value; scaleY = spring.value },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = pal.pillActiveText,
                 checkedTrackColor = pal.pillActiveTop,
@@ -700,15 +708,21 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 private fun TavernCheckRow(label: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val pal = LocalChiefPalette.current
+    val spring = remember { androidx.compose.animation.core.Animatable(1f) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange).padding(vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .glassTouch(spring, 1.14f)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
+            .padding(vertical = 4.dp),
     ) {
         androidx.compose.material3.Checkbox(
             checked = checked,
             onCheckedChange = null,
+            modifier = Modifier.graphicsLayer { scaleX = spring.value; scaleY = spring.value },
             colors = androidx.compose.material3.CheckboxDefaults.colors(
                 checkedColor = pal.pillActiveTop,
                 checkmarkColor = pal.pillActiveText,

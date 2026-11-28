@@ -4,6 +4,10 @@ package com.snkb.chieftimer.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -16,6 +20,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -56,11 +62,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.snkb.chieftimer.R
@@ -68,9 +76,13 @@ import com.snkb.chieftimer.core.AccountMeta
 import com.snkb.chieftimer.core.ActiveBoostState
 import com.snkb.chieftimer.core.Countdown
 import com.snkb.chieftimer.core.EventSettings
+import com.snkb.chieftimer.core.GameIds
 import com.snkb.chieftimer.core.GoldPassLogic
+import com.snkb.chieftimer.core.HelperRole
+import com.snkb.chieftimer.core.JobCategory
 import com.snkb.chieftimer.core.RowButton
 import com.snkb.chieftimer.core.RowKind
+import com.snkb.chieftimer.core.StrategyPlanner
 import com.snkb.chieftimer.core.SyncLogEntry
 import com.snkb.chieftimer.core.VillageExport
 import com.snkb.chieftimer.core.WidgetModel
@@ -113,10 +125,46 @@ fun TimerDashboard(
         com.snkb.chieftimer.data.MaxDataStore.get(context)
     }
     val minuteNow by remember(nowState) { derivedStateOf { (nowState.value / 60L) * 60L } }
-    val timers = remember(model, filter) { model.timers(filter) }
+    val gridState = rememberLazyGridState()
+    // Keep the timer list model steady while actively scrolling/flinging so scroll physics never stutter.
+    val scrolling = gridState.isScrollInProgress
+    var settledModel by remember { mutableStateOf(model) }
+    LaunchedEffect(model, scrolling) {
+        if (!scrolling) settledModel = model
+    }
+    val shownModel = if (scrolling) settledModel else model
+    val timers = remember(shownModel, filter) { shownModel.timers(filter) }
     val cwlConflicts = rememberCwlConflicts(export, appState, minuteNow)
     val cwlConflictByKey = remember(cwlConflicts) { cwlConflicts.associateBy { it.jobKey } }
-    val gridState = rememberLazyGridState()
+    val helperStatuses = remember(export, minuteNow) {
+        StrategyPlanner.helperStatuses(export, minuteNow)
+    }
+    val hasRunningRegularBuilder = remember(shownModel) {
+        shownModel.builderRows.any { it.kind == RowKind.RUNNING && !it.goblin }
+    }
+    val hasRunningRegularLab = remember(shownModel) {
+        (listOf(shownModel.labRow) + shownModel.extraLabRows).any { it.kind == RowKind.RUNNING && !it.goblin }
+    }
+    val helperStuck = remember(export, helperStatuses, hasRunningRegularBuilder, hasRunningRegularLab) {
+        if (export == null) false
+        else {
+            val builderStuck = JobCategory.BUILDER in export.helperOnFinishedItem &&
+                hasRunningRegularBuilder &&
+                helperStatuses.any { it.role == HelperRole.APPRENTICE }
+            val labStuck = JobCategory.LAB in export.helperOnFinishedItem &&
+                hasRunningRegularLab &&
+                helperStatuses.any { it.role == HelperRole.LAB_ASSISTANT }
+            builderStuck || labStuck
+        }
+    }
+    var dismissGemBox by rememberSaveable(export?.timestamp) { mutableStateOf(false) }
+    var dismissObsCap by rememberSaveable(export?.timestamp) { mutableStateOf(false) }
+    var dismissHelperStuck by rememberSaveable(export?.timestamp) { mutableStateOf(false) }
+    val showGemBoxAlert = shownModel.hasData && export?.collection?.hasGemBox == true && !dismissGemBox
+    val showObsCapAlert = shownModel.hasData && export?.collection?.isObstacleSpawnBlocked == true && !dismissObsCap
+    val showHelperStuckAlert = shownModel.hasData && helperStuck && !dismissHelperStuck
+    val builderHall = remember(export) { export?.let { com.snkb.chieftimer.core.Bedtime.builderHall(it) } }
+    val bobPlan = remember(export, maxData) { export?.let { com.snkb.chieftimer.core.BobPlanner.compute(maxData, it) } }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(if (wide) 2 else 1),
@@ -126,10 +174,10 @@ fun TimerDashboard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (model.hasData) {
+        if (shownModel.hasData) {
             item(key = "village_command_banner", span = { GridItemSpan(maxLineSpan) }) {
                 TavernVillageCommandBanner(
-                    model = model,
+                    model = shownModel,
                     nowState = nowState,
                     lastSync = lastSync,
                     lastDiff = appState.lastDiff,
@@ -152,20 +200,51 @@ fun TimerDashboard(
             GoldPassBanner(selectedTag, minuteNow / 3600L * 3600L)
         }
 
-        if (model.hasData) {
+        if (shownModel.hasData) {
             item(key = "stat_shields", span = { GridItemSpan(maxLineSpan) }) {
-                TavernStatShieldsRow(model, nowState)
+                TavernStatShieldsRow(shownModel, nowState)
+            }
+
+            if (selectedTag != null || (bobPlan != null && !bobPlan.unlocked)) {
+                item(key = "quick_chips", span = { GridItemSpan(maxLineSpan) }) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (selectedTag != null) {
+                            GoldPassQuickChip(tag = selectedTag, now = minuteNow / 3600L * 3600L)
+                        }
+                        if (bobPlan != null && !bobPlan.unlocked) {
+                            BobQuickChip(plan = bobPlan)
+                        }
+                    }
+                }
+            }
+
+            if (showGemBoxAlert || showObsCapAlert || showHelperStuckAlert) {
+                item(key = "smart_alerts", span = { GridItemSpan(maxLineSpan) }) {
+                    SmartVillageAlertsBanner(
+                        showGemBox = showGemBoxAlert,
+                        onDismissGemBox = { dismissGemBox = true },
+                        showObsCap = showObsCapAlert,
+                        homeObstacleCount = export?.collection?.homeObstacleCount ?: 0,
+                        onDismissObsCap = { dismissObsCap = true },
+                        showHelperStuck = showHelperStuckAlert,
+                        onDismissHelperStuck = { dismissHelperStuck = true },
+                    )
+                }
             }
 
             if (export != null && export.helpers.any { it.level > 0 }) {
                 item(key = "helper_cooldowns", span = { GridItemSpan(maxLineSpan) }) {
-                    HelperCooldownRow(export, nowState.value)
+                    HelperCooldownRow(export, nowState)
                 }
             }
 
             item(key = "timer_strategy", span = { GridItemSpan(maxLineSpan) }) {
                 TimerStrategyCard(
-                    model = model,
+                    model = shownModel,
                     export = export,
                     appState = appState,
                     now = minuteNow,
@@ -184,7 +263,7 @@ fun TimerDashboard(
 
             if (calendar) {
                 item(key = "calendar_timeline", span = { GridItemSpan(maxLineSpan) }) {
-                    TimerCalendar(model = model, export = export, now = minuteNow, filter = filter)
+                    TimerCalendar(model = shownModel, export = export, now = minuteNow, filter = filter)
                 }
             } else {
                 if (timers.isEmpty()) {
@@ -201,7 +280,14 @@ fun TimerDashboard(
                 }
 
                 items(timers, key = { it.row.jobKey ?: "${it.category}_${it.row.name}" }) { timer ->
-                    TavernTimerCard(timer, nowState, model.townHall, maxData, timer.row.jobKey?.let { cwlConflictByKey[it] })
+                    TavernTimerCard(
+                        timer = timer,
+                        nowState = nowState,
+                        townHall = shownModel.townHall,
+                        maxData = maxData,
+                        cwlConflict = timer.row.jobKey?.let { cwlConflictByKey[it] },
+                        builderHall = builderHall,
+                    )
                 }
             }
         }
@@ -236,11 +322,7 @@ private fun TavernVillageCommandBanner(
 
     val pal = LocalChiefPalette.current
     val thBitmap = rememberTownHallIcon(model.townHall, 80.dp, minPx = 256)
-
     val dayUnit = stringResource(R.string.time_day_short)
-    val now = nowState.value
-    val builderTotal = model.builderRows.filter { it.kind == RowKind.RUNNING }.sumOf { it.liveRemaining(now) }
-    val labTotal = (listOf(model.labRow) + model.extraLabRows).filter { it.kind == RowKind.RUNNING }.sumOf { it.liveRemaining(now) }
 
     TavernWoodBanner {
         // Top Row: 3D Town Hall Icon + Village Title & Total Work Left
@@ -275,20 +357,12 @@ private fun TavernVillageCommandBanner(
                     strokeWidth = 5.5f,
                     maxLines = 1,
                 )
-                val workSummary = listOfNotNull(
-                    builderTotal.takeIf { it > 0 }?.let { stringResource(R.string.total_builder_time, Countdown.text(it, dayUnit)) },
-                    labTotal.takeIf { it > 0 }?.let { stringResource(R.string.total_lab_time, Countdown.text(it, dayUnit)) },
-                    if (model.goblinWorking) stringResource(R.string.goblin_working) else null,
-                ).joinToString(" · ")
-                if (workSummary.isNotEmpty()) {
-                    ClashOutlinedText(
-                        text = workSummary,
-                        fontSize = 12.sp,
-                        color = pal.bannerSubText,
-                        strokeWidth = 3.6f,
-                        maxLines = 2,
-                    )
-                }
+                CommandWorkSummaryLeaf(
+                    model = model,
+                    nowState = nowState,
+                    dayUnit = dayUnit,
+                    color = pal.bannerSubText,
+                )
                 if (lastDiff != null && lastDiff.hasChanges) {
                     val parts = listOfNotNull(
                         lastDiff.started.takeIf { it > 0 }?.let { stringResource(R.string.diff_started, it) },
@@ -325,86 +399,80 @@ private fun TavernVillageCommandBanner(
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                ClashOutlinedText(
-                    text = stringResource(
-                        R.string.next_finish,
-                        next.row.name,
-                        Countdown.text(next.row.liveRemaining(now), dayUnit),
-                    ),
-                    fontSize = 13.sp,
+                CommandNextFinishLeaf(
+                    row = next.row,
+                    nowState = nowState,
+                    dayUnit = dayUnit,
                     color = pal.ribbonText,
-                    strokeWidth = 4f,
-                    maxLines = 1,
                 )
             }
         }
 
-        // Bottom Row: Glossy 3D Green Sync Button (hidden when Auto-Sync is active without error) + Beveled Stone "Detalhes" Button
-        val showSync = !ClipboardAutoSync.enabled(context) || failed
-        if (showSync || lastSync != null) {
+        // Bottom Row: Beveled Stone "Detalhes" + Compact 3D Green Sync Icon (spins only while syncing)
+        if (!failed && lastSync != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showSync) {
-                    Clash3DButton(
-                        onClick = onSync,
-                        enabled = !busy,
-                        style = ClashButtonStyle.GREEN,
-                        minHeight = 46.dp,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (busy) {
-                            LoadingIndicator(Modifier.size(20.dp), color = Color.White)
-                            Spacer(Modifier.width(8.dp))
-                        } else {
-                            Icon(
-                                painterResource(R.drawable.ic_sync),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
+                Clash3DButton(
+                    onClick = { showDetails = !showDetails },
+                    style = ClashButtonStyle.STONE,
+                    minHeight = 46.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    AnimatedContent(
+                        targetState = showDetails,
+                        transitionSpec = {
+                            (slideInVertically(tween(200)) { h -> if (targetState) h / 2 else -h / 2 } + fadeIn(tween(200))) togetherWith
+                                (slideOutVertically(tween(160)) { h -> if (targetState) -h / 2 else h / 2 } + fadeOut(tween(150)))
+                        },
+                        label = "detailsBtnText",
+                    ) { open ->
                         ClashOutlinedText(
-                            text = stringResource(
-                                if (busy) R.string.syncing else if (failed) R.string.sync_retry else R.string.sync_from_clipboard,
-                            ),
-                            fontSize = 14.sp,
+                            text = stringResource(if (open) R.string.hide_details else R.string.sync_details),
+                            fontSize = 13.5.sp,
                             color = Color.White,
-                            strokeWidth = 4.5f,
-                            maxLines = 2,
+                            strokeWidth = 4.2f,
                         )
                     }
                 }
-
-                if (lastSync != null) {
-                    Clash3DButton(
-                        onClick = { showDetails = !showDetails },
-                        style = ClashButtonStyle.STONE,
-                        minHeight = 46.dp,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
-                        modifier = if (showSync) Modifier else Modifier.weight(1f),
-                    ) {
-                        AnimatedContent(
-                            targetState = showDetails,
-                            transitionSpec = {
-                                (slideInVertically(tween(200)) { h -> if (targetState) h / 2 else -h / 2 } + fadeIn(tween(200))) togetherWith
-                                    (slideOutVertically(tween(160)) { h -> if (targetState) -h / 2 else h / 2 } + fadeOut(tween(150)))
-                            },
-                            label = "detailsBtnText",
-                        ) { open ->
-                            ClashOutlinedText(
-                                text = stringResource(if (open) R.string.hide_details else R.string.sync_details),
-                                fontSize = 13.5.sp,
-                                color = Color.White,
-                                strokeWidth = 4.2f,
-                            )
-                        }
-                    }
+                Clash3DButton(
+                    onClick = { if (!busy) onSync() },
+                    enabled = true,
+                    style = ClashButtonStyle.GREEN,
+                    minHeight = 46.dp,
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.width(50.dp),
+                ) {
+                    SyncSpinIcon(
+                        busy = busy,
+                        size = 21.dp,
+                        contentDescription = stringResource(R.string.sync_from_clipboard),
+                    )
                 }
+            }
+        } else {
+            Clash3DButton(
+                onClick = { if (!busy) onSync() },
+                enabled = true,
+                style = ClashButtonStyle.GREEN,
+                minHeight = 46.dp,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                SyncSpinIcon(busy = busy, size = 18.dp)
+                Spacer(Modifier.width(6.dp))
+                ClashOutlinedText(
+                    text = stringResource(
+                        if (busy) R.string.syncing else if (failed) R.string.sync_retry else R.string.sync_from_clipboard,
+                    ),
+                    fontSize = 14.sp,
+                    color = Color.White,
+                    strokeWidth = 4.5f,
+                    maxLines = 2,
+                )
             }
         }
 
@@ -473,6 +541,36 @@ private fun TavernVillageCommandBanner(
 }
 
 @Composable
+private fun SyncSpinIcon(
+    busy: Boolean,
+    size: Dp = 20.dp,
+    contentDescription: String? = null,
+) {
+    if (!busy) {
+        Icon(
+            painter = painterResource(R.drawable.ic_sync),
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(size),
+        )
+        return
+    }
+    val transition = rememberInfiniteTransition(label = "syncSpin")
+    val angle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 750, easing = LinearEasing)),
+        label = "syncAngle",
+    )
+    Icon(
+        painter = painterResource(R.drawable.ic_sync),
+        contentDescription = contentDescription,
+        tint = Color.White,
+        modifier = Modifier.size(size).graphicsLayer { rotationZ = angle },
+    )
+}
+
+@Composable
 private fun TavernWelcomeBanner(
     lastSync: SyncLogEntry?,
     busy: Boolean,
@@ -531,21 +629,69 @@ private fun TavernWelcomeBanner(
 }
 
 @Composable
+private fun CommandWorkSummaryLeaf(
+    model: WidgetModel,
+    nowState: State<Long>,
+    dayUnit: String,
+    color: Color,
+) {
+    val context = LocalContext.current
+    val goblinText = stringResource(R.string.goblin_working)
+    val runningBuilders = remember(model) { model.builderRows.filter { it.kind == RowKind.RUNNING } }
+    val runningLabs = remember(model) { (listOf(model.labRow) + model.extraLabRows).filter { it.kind == RowKind.RUNNING } }
+    val workSummary by remember(model, nowState, dayUnit, goblinText) {
+        derivedStateOf {
+            val now = nowState.value
+            val builderTotal = runningBuilders.sumOf { it.liveRemaining(now) }
+            val labTotal = runningLabs.sumOf { it.liveRemaining(now) }
+            listOfNotNull(
+                builderTotal.takeIf { it > 0 }?.let { context.getString(R.string.total_builder_time, Countdown.text(it, dayUnit)) },
+                labTotal.takeIf { it > 0 }?.let { context.getString(R.string.total_lab_time, Countdown.text(it, dayUnit)) },
+                if (model.goblinWorking) goblinText else null,
+            ).joinToString(" · ")
+        }
+    }
+    if (workSummary.isNotEmpty()) {
+        ClashOutlinedText(
+            text = workSummary,
+            fontSize = 12.sp,
+            color = color,
+            strokeWidth = 3.6f,
+            maxLines = 2,
+        )
+    }
+}
+
+@Composable
+private fun CommandNextFinishLeaf(
+    row: com.snkb.chieftimer.core.WidgetRow,
+    nowState: State<Long>,
+    dayUnit: String,
+    color: Color,
+) {
+    val context = LocalContext.current
+    val nextText by remember(row, nowState, dayUnit) {
+        derivedStateOf {
+            context.getString(
+                R.string.next_finish,
+                row.name,
+                Countdown.text(row.liveRemaining(nowState.value), dayUnit),
+            )
+        }
+    }
+    ClashOutlinedText(
+        text = nextText,
+        fontSize = 13.sp,
+        color = color,
+        strokeWidth = 4f,
+        maxLines = 1,
+    )
+}
+
+@Composable
 private fun TavernStatShieldsRow(model: WidgetModel, nowState: State<Long>) {
-    val now = nowState.value
     val dayUnit = stringResource(R.string.time_day_short)
-    val nextFree = if (model.buildersBusy < model.buildersTotal) {
-        stringResource(R.string.stat_free_now)
-    } else {
-        model.builderRows.filter { it.kind == RowKind.RUNNING && !it.goblin }.minOfOrNull { it.liveRemaining(now) }
-            ?.let { Countdown.text(it, dayUnit) } ?: "—"
-    }
-    val labRunning = (listOf(model.labRow) + model.extraLabRows).filter { it.kind == RowKind.RUNNING }
-    val nextLab = if (labRunning.isEmpty()) {
-        stringResource(R.string.stat_free_now)
-    } else {
-        Countdown.text(labRunning.minOf { it.liveRemaining(now) }, dayUnit)
-    }
+    val freeNowText = stringResource(R.string.stat_free_now)
 
     Row(
         Modifier.fillMaxWidth(),
@@ -557,19 +703,75 @@ private fun TavernStatShieldsRow(model: WidgetModel, nowState: State<Long>) {
             value = "${model.buildersBusy}/${model.buildersTotal}",
             modifier = Modifier.weight(1f),
         )
-        TavernStatShield(
-            crestRes = R.drawable.ic_tavern_crest_clock,
-            label = "${stringResource(R.string.stat_next_free)}:",
-            value = nextFree,
+        NextFreeBuilderShield(
+            model = model,
+            nowState = nowState,
+            dayUnit = dayUnit,
+            freeNowText = freeNowText,
             modifier = Modifier.weight(1f),
         )
-        TavernStatShield(
-            crestRes = R.drawable.ic_tavern_crest_elixir,
-            label = "${stringResource(R.string.stat_next_lab)}:",
-            value = nextLab,
+        NextLabShield(
+            model = model,
+            nowState = nowState,
+            dayUnit = dayUnit,
+            freeNowText = freeNowText,
             modifier = Modifier.weight(1f),
         )
     }
+}
+
+@Composable
+private fun NextFreeBuilderShield(
+    model: WidgetModel,
+    nowState: State<Long>,
+    dayUnit: String,
+    freeNowText: String,
+    modifier: Modifier = Modifier,
+) {
+    val runningRegular = remember(model) { model.builderRows.filter { it.kind == RowKind.RUNNING && !it.goblin } }
+    val nextFree by remember(model, nowState, dayUnit, freeNowText) {
+        derivedStateOf {
+            if (model.buildersBusy < model.buildersTotal) {
+                freeNowText
+            } else {
+                val now = nowState.value
+                runningRegular.minOfOrNull { it.liveRemaining(now) }?.let { Countdown.text(it, dayUnit) } ?: "—"
+            }
+        }
+    }
+    TavernStatShield(
+        crestRes = R.drawable.ic_tavern_crest_clock,
+        label = "${stringResource(R.string.stat_next_free)}:",
+        value = nextFree,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun NextLabShield(
+    model: WidgetModel,
+    nowState: State<Long>,
+    dayUnit: String,
+    freeNowText: String,
+    modifier: Modifier = Modifier,
+) {
+    val labRunning = remember(model) { (listOf(model.labRow) + model.extraLabRows).filter { it.kind == RowKind.RUNNING } }
+    val nextLab by remember(model, nowState, dayUnit, freeNowText) {
+        derivedStateOf {
+            if (labRunning.isEmpty()) {
+                freeNowText
+            } else {
+                val now = nowState.value
+                Countdown.text(labRunning.minOf { it.liveRemaining(now) }, dayUnit)
+            }
+        }
+    }
+    TavernStatShield(
+        crestRes = R.drawable.ic_tavern_crest_elixir,
+        label = "${stringResource(R.string.stat_next_lab)}:",
+        value = nextLab,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -579,17 +781,20 @@ private fun TavernTimerCard(
     townHall: Int?,
     maxData: com.snkb.chieftimer.core.MaxData,
     cwlConflict: com.snkb.chieftimer.core.CwlConflict? = null,
+    builderHall: Int? = null,
 ) {
     val pal = LocalChiefPalette.current
     val row = timer.row
+    val isBb = timer.category == TimerFilter.BUILDER_BASE
+    val capHall = if (isBb) builderHall else townHall
 
     val icon = rememberFirstGameIcon(row.iconIds, row.iconLevel, 52.dp)
     val goblinBmp = rememberNamedGameIcon("goblin", 18.dp, enabled = row.goblin)
-    // Highest level this item can reach at the current Town Hall (home village items only).
-    val maxLevel = remember(row.iconIds, row.iconLevel, townHall, maxData) {
+    // Highest level this item can reach at the current Town Hall or Builder Hall (skip for idle Lab/Star Lab rows).
+    val maxLevel = remember(row.iconIds, row.iconLevel, row.kind, capHall, maxData) {
         val level = row.iconLevel
-        val th = townHall
-        if (level == null || th == null || timer.category == TimerFilter.BUILDER_BASE) null
+        val th = capHall
+        if (level == null || th == null || row.kind == RowKind.IDLE) null
         else row.iconIds.firstNotNullOfOrNull { maxData.items[it] }
             ?.let { item -> item.steps.indexOfLast { it.townHall <= th } + 1 }
             ?.takeIf { it > 0 }
@@ -675,10 +880,14 @@ private fun TavernTimerCard(
                 if (maxLevel != null && row.iconLevel != null) {
                     Text(
                         text = stringResource(
-                            if (row.iconLevel >= maxLevel) R.string.timer_reaches_max else R.string.timer_max_level,
+                            when {
+                                isBb -> if (row.iconLevel >= maxLevel) R.string.timer_reaches_max_bb else R.string.timer_max_level_bb
+                                row.iconLevel >= maxLevel -> R.string.timer_reaches_max
+                                else -> R.string.timer_max_level
+                            },
                             row.iconLevel,
                             maxLevel,
-                            townHall ?: 0,
+                            capHall ?: 0,
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -781,6 +990,9 @@ private fun LiveCardCountdownText(row: com.snkb.chieftimer.core.WidgetRow, nowSt
     )
 }
 
+internal fun quantizeProgress(raw: Float): Float =
+    if (raw >= 0.9995f) 1f else (raw.coerceIn(0f, 1f) * 500f).toInt() / 500f
+
 @Composable
 private fun LiveCardProgressBlock(
     row: com.snkb.chieftimer.core.WidgetRow,
@@ -789,13 +1001,18 @@ private fun LiveCardProgressBlock(
     finishDateText: String?,
 ) {
     val pal = LocalChiefPalette.current
-    val liveProgress = if (row.kind == RowKind.RUNNING) {
-        row.liveProgress(row.liveRemaining(nowState.value))
-    } else {
-        row.progress
+    val quantizedProgress by remember(row, nowState) {
+        derivedStateOf {
+            val raw = if (row.kind == RowKind.RUNNING) {
+                row.liveProgress(row.liveRemaining(nowState.value))
+            } else {
+                row.progress
+            }
+            quantizeProgress(raw)
+        }
     }
     TavernWavyTubeBar(
-        progress = liveProgress,
+        progress = quantizedProgress,
         tone = barTone,
     )
     Row(
@@ -803,11 +1020,7 @@ private fun LiveCardProgressBlock(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = stringResource(R.string.percent_complete, (liveProgress.coerceIn(0f, 1f) * 100).toInt()),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        LivePercentLeaf(row = row, nowState = nowState)
         if (row.kind == RowKind.RUNNING && row.finishAt != null) {
             Box(
                 modifier = Modifier
@@ -825,6 +1038,28 @@ private fun LiveCardProgressBlock(
             }
         }
     }
+}
+
+@Composable
+private fun LivePercentLeaf(
+    row: com.snkb.chieftimer.core.WidgetRow,
+    nowState: State<Long>,
+) {
+    val pctInt by remember(row, nowState) {
+        derivedStateOf {
+            val raw = if (row.kind == RowKind.RUNNING) {
+                row.liveProgress(row.liveRemaining(nowState.value))
+            } else {
+                row.progress
+            }
+            (raw.coerceIn(0f, 1f) * 100f).toInt()
+        }
+    }
+    Text(
+        text = stringResource(R.string.percent_complete, pctInt),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.onSurface,
+    )
 }
 
 /** A dismissible nudge on Day 4 / Day 8 when a Gold Pass player may have unlocked a bigger builder boost. */
@@ -870,6 +1105,149 @@ private fun GoldPassBanner(tag: String?, now: Long) {
                 scope.launch { SyncRunner.refreshWidgets(context.applicationContext, "settings") }
             },
             onLater = { open = false },
+        )
+    }
+}
+
+@Composable
+private fun GoldPassQuickChip(tag: String, now: Long) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pal = LocalChiefPalette.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val month = GoldPassLogic.monthKey(now)
+    val answer = remember(tag, GoldPassStore.version) { GoldPassStore.answer(context, tag) }
+    val labelText = if (answer.gold) {
+        if (answer.builder > 0) "${stringResource(R.string.gold_pass_title_short)} -${answer.builder}%"
+        else stringResource(R.string.gold_pass_title_short)
+    } else {
+        stringResource(R.string.gold_pass_chip_f2p)
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(pal.barTrackBg)
+            .border(1.dp, if (answer.gold) TavernGold.copy(alpha = 0.72f) else pal.barTrackRim, RoundedCornerShape(16.dp))
+            .clickable { open = true }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = if (answer.gold) "★" else "◇",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = if (answer.gold) TavernGoldLight else Color(0xFFB0BEC5),
+        )
+        Text(
+            text = labelText,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = if (answer.gold) TavernGoldLight else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+    if (open) {
+        GoldPassDialog(
+            initial = answer,
+            laterLabel = stringResource(android.R.string.cancel),
+            onSave = { gold, b, r ->
+                GoldPassStore.save(context, tag, month, gold, b, r)
+                open = false
+                scope.launch { SyncRunner.refreshWidgets(context.applicationContext, "app") }
+            },
+            onLater = { open = false },
+        )
+    }
+}
+
+@Composable
+private fun SmartVillageAlertsBanner(
+    showGemBox: Boolean,
+    onDismissGemBox: () -> Unit,
+    showObsCap: Boolean,
+    homeObstacleCount: Int,
+    onDismissObsCap: () -> Unit,
+    showHelperStuck: Boolean,
+    onDismissHelperStuck: () -> Unit,
+) {
+    val gemBoxBmp = rememberGameIcon(if (showGemBox) GameIds.OBSTACLE_GEM_BOX else null, null, 20.dp)
+    TavernStoneCard(highlighted = true, contentPadding = PaddingValues(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (showGemBox) {
+                SmartAlertPill(
+                    text = stringResource(R.string.alert_gem_box),
+                    accent = TavernGreenLight,
+                    bg = Color(0x331E7A38),
+                    icon = {
+                        if (gemBoxBmp != null) {
+                            Image(
+                                bitmap = gemBoxBmp,
+                                contentDescription = null,
+                                filterQuality = FilterQuality.High,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Text("💎", fontSize = 13.sp)
+                        }
+                    },
+                    onDismiss = onDismissGemBox,
+                )
+            }
+            if (showObsCap) {
+                SmartAlertPill(
+                    text = stringResource(R.string.alert_obstacles_cap, homeObstacleCount),
+                    accent = TavernGoldLight,
+                    bg = Color(0x44C87D12),
+                    icon = { Text("⚠", fontSize = 13.sp, color = TavernGoldLight) },
+                    onDismiss = onDismissObsCap,
+                )
+            }
+            if (showHelperStuck) {
+                SmartAlertPill(
+                    text = stringResource(R.string.alert_helper_stuck),
+                    accent = TavernGoldLight,
+                    bg = Color(0x44C87D12),
+                    icon = { Text("⚠", fontSize = 13.sp, color = TavernGoldLight) },
+                    onDismiss = onDismissHelperStuck,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartAlertPill(
+    text: String,
+    accent: Color,
+    bg: Color,
+    icon: @Composable () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val shape = RoundedCornerShape(9.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, accent.copy(alpha = 0.72f), shape)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        icon()
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = accent,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "✕",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onDismiss)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
 }

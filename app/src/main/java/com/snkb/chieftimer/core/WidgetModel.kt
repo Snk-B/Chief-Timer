@@ -58,9 +58,11 @@ data class WidgetModel(
     val soup: BoostPill = BoostPill(BoostType.STUDY_SOUP, null),
     /** Clock Tower cooldown chip on the Builder Base line; null when there is no valid cooldown to show. */
     val clockTower: ClockTowerPill? = null,
+    /** Builder Base Clock Tower potion; tap adds 1h (9h saved at 10x for BB builders & Star Lab). */
+    val clockTowerPotion: BoostPill = BoostPill(BoostType.CLOCK_TOWER_POTION, null),
 ) {
     /** Show the Builder Base section only when there is something running or just finished there. */
-    val showBuilderBase: Boolean get() = bbRows.isNotEmpty() || starLabRow != null
+    val showBuilderBase: Boolean get() = bbRows.isNotEmpty() || (starLabRow != null && starLabRow.kind != RowKind.IDLE)
     val buildersLabel: String get() = "${text.builders} $buildersBusy/$buildersTotal"
     val title: String get() = townHall?.let { "$playerName ${text.formatTownHall(it)}" } ?: playerName
     /** Every lab row, soonest finish first (just [labRow] unless the Goblin researcher is also working). */
@@ -198,6 +200,7 @@ object WidgetModelBuilder {
                 buildersBusy = 0, buildersTotal = settings.totalBuilders(null), goblinWorking = false,
                 bite = pills(BoostType.BUILDER_BITE), builderPotion = pills(BoostType.BUILDER_POTION),
                 researchPotion = pills(BoostType.RESEARCH_POTION), petPotion = pills(BoostType.PET_POTION),
+                clockTowerPotion = pills(BoostType.CLOCK_TOWER_POTION),
                 builderRows = emptyList(),
                 labRow = idleRow(text.laboratory, LABORATORY, text), petRow = idleRow(text.petHouse, PET_HOUSE, text),
                 footerLeft = if (state.syncFailed) listOf(FooterPart(text.syncFailed, FooterTone.ERROR)) else emptyList(),
@@ -259,12 +262,14 @@ object WidgetModelBuilder {
         val builderRows = sorted(export.builderJobs).filter { !it.isGoblin || running(it) }.map(::row)
         // Two lab jobs can run at once (regular research + the Goblin researcher): show all of them.
         val labRowsSorted = sorted(export.labJobs).map(::row)
-        val labRow = labRowsSorted.firstOrNull() ?: idleRow(text.laboratory, LABORATORY, text)
+        val labRow = labRowsSorted.firstOrNull() ?: idleRow(text.laboratory, LABORATORY, text, export.labLevel)
         val petRow = sorted(export.petJobs).firstOrNull()?.let(::row) ?: idleRow(text.petHouse, PET_HOUSE, text)
 
         // Builder Base: plain countdowns (no helpers or potions there). Free builders get no rows.
         val bbRows = sorted(export.bbBuilderJobs).map(::row)
+        // Like the Laboratory: a free Star Laboratory still gets a row (picture of its current level), as long as the village has one.
         val starLabRow = sorted(export.starLabJobs).firstOrNull()?.let(::row)
+            ?: if (export.hasStarLab) idleRow(text.starLab, GameIds.STAR_LABORATORY, text, export.starLabLevel) else null
 
         val footerLeft = if (state.syncFailed) {
             listOf(FooterPart(text.syncFailed, FooterTone.ERROR))
@@ -327,16 +332,17 @@ object WidgetModelBuilder {
             extraLabRows = labRowsSorted.drop(1),
             text = text,
             clockTower = clockTower,
+            clockTowerPotion = pills(BoostType.CLOCK_TOWER_POTION),
         )
     }
 
-    const val LABORATORY = 1000007
+    const val LABORATORY = GameIds.LABORATORY
     const val PET_HOUSE = 1000068
 
-    private fun idleRow(name: String, iconId: Int, text: WidgetText = WidgetText.EN) = WidgetRow(
+    private fun idleRow(name: String, iconId: Int, text: WidgetText = WidgetText.EN, iconLevel: Int? = null) = WidgetRow(
         kind = RowKind.IDLE, name = name, levelText = null, showArrow = false, iconIds = listOf(iconId),
         initials = initials(name), finishAt = null, remaining = 0, progress = 1f, button = RowButton.NONE,
-        text = text,
+        iconLevel = iconLevel, text = text,
     )
 
     private fun runningJob(key: String?, export: VillageExport, running: (Job) -> Boolean): Job? =

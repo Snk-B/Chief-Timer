@@ -167,7 +167,7 @@ data class VillageHistory(val entries: List<VillageSnapshot> = emptyList()) {
     }
 }
 
-enum class HelperRole { APPRENTICE, LAB_ASSISTANT, ALCHEMIST }
+enum class HelperRole { APPRENTICE, LAB_ASSISTANT, ALCHEMIST, PROSPECTOR }
 
 data class HelperStatus(
     val dataId: Int,
@@ -252,6 +252,35 @@ data class EquipmentOverviewSummary(
 )
 
 enum class ThReadinessStatus { READY, ALMOST_READY, RUSHED_OFFENSE, RUSHED_DEFENSE }
+
+data class GemEconomyReport(
+    val gemMineLevel: Int?,
+    val baseGemsPerDay: Double,
+    val gemsPerDayWithClockTower: Double,
+    val gemsPerMonth: Int,
+    val gemsLeftApprentice: Int,
+    val gemsLeftLabAssistant: Int,
+    val gemsLeftAlchemist: Int,
+    val totalHelperGemsLeft: Int,
+    val nextBestRole: HelperRole?,
+    val nextBestCostGems: Int,
+)
+
+data class HammerCandidate(
+    val id: Int,
+    val name: String,
+    val targetLevel: Int,
+    val seconds: Long,
+    val cost: Long,
+    val resource: Int,
+    val hoursSavedVsPotions: Long,
+)
+
+data class HammerVsPotionReport(
+    val builders: Int,
+    val fourPotionsTotalBuilderSec: Long,
+    val candidates: List<HammerCandidate>,
+)
 
 data class ThReadinessReport(
     val status: ThReadinessStatus,
@@ -485,12 +514,16 @@ object StrategyPlanner {
         neededStarry: Long,
         league: OreLeague,
         warsPerWeek: Int = 2,
+        includeProspector: Boolean = false,
     ): OreEstimate {
         // Average ore per TH15-17 war (~70% win-weighted yield: ~950 shiny, ~35 glowy, ~4.5 starry) scaled by wars/7 days.
         val warFactor = warsPerWeek.coerceIn(0, 3) / 7.0
-        val dailyShiny = league.shinyPerDay + warFactor * 950.0
-        val dailyGlowy = league.glowyPerDay + warFactor * 35.0
-        val dailyStarry = league.starryPerDay + warFactor * 4.5
+        val pShiny = if (includeProspector) 2000.0 * 0.25 else 0.0
+        val pGlowy = if (includeProspector) 120.0 * 0.50 else 0.0
+        val pStarry = if (includeProspector) 2.0 else 0.0
+        val dailyShiny = league.shinyPerDay + warFactor * 950.0 + pShiny
+        val dailyGlowy = league.glowyPerDay + warFactor * 35.0 + pGlowy
+        val dailyStarry = league.starryPerDay + warFactor * 4.5 + pStarry
         val dShiny = if (neededShiny <= 0) 0 else ceil(neededShiny / dailyShiny.coerceAtLeast(1.0)).toInt()
         val dGlowy = if (neededGlowy <= 0) 0 else ceil(neededGlowy / dailyGlowy.coerceAtLeast(1.0)).toInt()
         val dStarry = if (neededStarry <= 0) 0 else if (dailyStarry <= 0.0) 999 else ceil(neededStarry / dailyStarry).toInt()
@@ -504,6 +537,7 @@ object StrategyPlanner {
                 GameIds.HELPER_BUILDERS_APPRENTICE -> HelperRole.APPRENTICE
                 GameIds.HELPER_LAB_ASSISTANT -> HelperRole.LAB_ASSISTANT
                 GameIds.HELPER_ALCHEMIST -> HelperRole.ALCHEMIST
+                GameIds.HELPER_PROSPECTOR -> HelperRole.PROSPECTOR
                 else -> return@mapNotNull null
             }
             val readyAt = export.timestamp + h.cooldown.coerceAtLeast(0L)
@@ -864,6 +898,94 @@ object StrategyPlanner {
             defensePct = (defenseDone * 100).toInt().coerceIn(0, 100),
             wallsPct = (wallsDone * 100).toInt().coerceIn(0, 100),
             overallPct = (overallDone * 100).toInt().coerceIn(0, 100),
+        )
+    }
+
+    private val GEM_MINE_RATES_PER_DAY = listOf(2.16, 2.40, 2.64, 2.88, 3.12, 3.36, 3.84, 4.32, 4.80, 5.04)
+    private val APPRENTICE_GEM_COSTS = listOf(500, 500, 750, 750, 1000, 1000, 1000, 1000)
+    private val LAB_ASSISTANT_GEM_COSTS = listOf(0, 500, 500, 500, 750, 750, 750, 750, 1000, 1000, 1000, 1000)
+    private val ALCHEMIST_GEM_COSTS = listOf(100, 250, 500, 1000, 1000, 1500, 1500)
+
+    /** Analyzes passive Gem Mine + Clock Tower gem income and remaining gem cost to max the Helper Hut. */
+    fun gemEconomyAnalysis(export: VillageExport?): GemEconomyReport {
+        val mineLvl = export?.collection?.gemMineLevel?.takeIf { it > 0 }?.coerceIn(1, GEM_MINE_RATES_PER_DAY.size)
+        val baseRate = mineLvl?.let { GEM_MINE_RATES_PER_DAY[it - 1] } ?: 0.0
+        val ctLvl = export?.clockTowerLevel?.takeIf { it > 0 }
+        val ctBonusRatio = if (ctLvl != null && baseRate > 0.0) {
+            ClockTowerData.timeSavedSec(ClockTowerData.durationSecForLevel(ctLvl)) / 86_400.0
+        } else 0.0
+        val effectiveDaily = baseRate * (1.0 + ctBonusRatio)
+        val perMonth = Math.round(effectiveDaily * 30.0).toInt()
+
+        val appLvl = (export?.helper(GameIds.HELPER_BUILDERS_APPRENTICE)?.level ?: 0).coerceIn(0, APPRENTICE_GEM_COSTS.size)
+        val labLvl = (export?.helper(GameIds.HELPER_LAB_ASSISTANT)?.level ?: 0).coerceIn(0, LAB_ASSISTANT_GEM_COSTS.size)
+        val alcLvl = (export?.helper(GameIds.HELPER_ALCHEMIST)?.level ?: 0).coerceIn(0, ALCHEMIST_GEM_COSTS.size)
+
+        val appLeft = APPRENTICE_GEM_COSTS.drop(appLvl).sum()
+        val labLeft = LAB_ASSISTANT_GEM_COSTS.drop(labLvl).sum()
+        val alcLeft = ALCHEMIST_GEM_COSTS.drop(alcLvl).sum()
+
+        val options = buildList {
+            if (appLvl < APPRENTICE_GEM_COSTS.size) add(HelperRole.APPRENTICE to APPRENTICE_GEM_COSTS[appLvl])
+            if (labLvl < LAB_ASSISTANT_GEM_COSTS.size) add(HelperRole.LAB_ASSISTANT to LAB_ASSISTANT_GEM_COSTS[labLvl])
+            if (alcLvl < ALCHEMIST_GEM_COSTS.size) add(HelperRole.ALCHEMIST to ALCHEMIST_GEM_COSTS[alcLvl])
+        }
+        val best = options.minWithOrNull(compareBy<Pair<HelperRole, Int>> { it.second }.thenBy { it.first.ordinal })
+
+        return GemEconomyReport(
+            gemMineLevel = mineLvl,
+            baseGemsPerDay = baseRate,
+            gemsPerDayWithClockTower = effectiveDaily,
+            gemsPerMonth = perMonth,
+            gemsLeftApprentice = appLeft,
+            gemsLeftLabAssistant = labLeft,
+            gemsLeftAlchemist = alcLeft,
+            totalHelperGemsLeft = appLeft + labLeft + alcLeft,
+            nextBestRole = best?.first,
+            nextBestCostGems = best?.second ?: 0,
+        )
+    }
+
+    /** Compares Hammer of Building (120 CWL medals) vs 4 Builder Potions (30 each = 36h * builders saved). */
+    fun analyzeCwlMedals(
+        road: RoadToMax?,
+        data: MaxData,
+        names: NameMap,
+        builders: Int,
+        limit: Int = 5,
+    ): HammerVsPotionReport {
+        val n = builders.coerceAtLeast(1)
+        val breakEvenSec = 36L * 3600L * n
+        if (road == null) return HammerVsPotionReport(n, breakEvenSec, emptyList())
+        val out = mutableListOf<HammerCandidate>()
+        for (item in road.items) {
+            if (item.group !in setOf('b', 'd', 't', 'g') || item.maxed) continue
+            val steps = data.items[item.id]?.steps.orEmpty()
+            val seenLevels = HashSet<Int>()
+            for (lvl in item.levels) {
+                if (lvl >= item.maxLevel) continue
+                val nextLvl = lvl + 1
+                if (!seenLevels.add(nextLvl)) continue
+                val step = steps.getOrNull(lvl) ?: continue
+                if (step.seconds > breakEvenSec) {
+                    val localized = names.name(item.id)
+                    val title = if (!localized.startsWith("#")) localized else (item.name ?: "#${item.id}")
+                    out += HammerCandidate(
+                        id = item.id,
+                        name = title,
+                        targetLevel = nextLvl,
+                        seconds = step.seconds,
+                        cost = step.cost,
+                        resource = step.resource,
+                        hoursSavedVsPotions = (step.seconds - breakEvenSec) / 3600L,
+                    )
+                }
+            }
+        }
+        return HammerVsPotionReport(
+            builders = n,
+            fourPotionsTotalBuilderSec = breakEvenSec,
+            candidates = out.sortedByDescending { it.seconds }.take(limit),
         )
     }
 }

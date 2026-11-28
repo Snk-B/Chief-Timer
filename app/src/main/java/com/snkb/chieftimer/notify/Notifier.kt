@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
@@ -281,6 +282,46 @@ object Notifier {
         return "${m.anchor}$clockStr$pad${m.anchor}"
     }
 
+    private data class LiveStaticCache(
+        val key: String,
+        val langAnd24h: String,
+        val largeIcon: Icon?,
+        val finishesAtStr: String,
+        val openGameLabel: String,
+        val dismissLabel: String,
+        val openPi: PendingIntent,
+        val dismissPi: PendingIntent,
+    )
+
+    @Volatile
+    private var cachedLiveStatic: LiveStaticCache? = null
+
+    @Volatile
+    private var cachedClashInstalled: Pair<Long, Boolean>? = null
+
+    private fun resolveLiveStatic(context: Context, item: LiveCountdownItem): LiveStaticCache {
+        val lang = com.snkb.chieftimer.locale.LanguageManager.language(context)
+        val langAnd24h = "$lang:${DateFormat.is24HourFormat(context)}"
+        val key = "${item.accountTag}:${item.jobKey}:${item.finishAt}"
+        cachedLiveStatic?.let { c ->
+            if (c.key == key && c.langAnd24h == langAnd24h) return c
+        }
+        val lctx = com.snkb.chieftimer.locale.LanguageManager.wrap(context)
+        val icons = WidgetIcons.get(context)
+        val iconBmp = item.iconIds.firstNotNullOfOrNull { icons.bitmapForLevel(it, item.iconLevel, 144) }
+        val finishClock = DateFormat.getTimeFormat(context).format(Date(item.finishAt * 1000L))
+        return LiveStaticCache(
+            key = key,
+            langAnd24h = langAnd24h,
+            largeIcon = iconBmp?.let { Icon.createWithBitmap(it) },
+            finishesAtStr = lctx.getString(R.string.finishes_at, finishClock),
+            openGameLabel = lctx.getString(R.string.open_game_short),
+            dismissLabel = lctx.getString(R.string.live_notif_dismiss),
+            openPi = openIntent(context),
+            dismissPi = dismissLiveIntent(context, item),
+        ).also { cachedLiveStatic = it }
+    }
+
     /**
      * Builds the promoted ongoing Live Notification using 100% native Android 16/17 Live Updates APIs
      * (`setRequestPromotedOngoing`, concise `setShortCriticalText`, and `ProgressStyle`), with Android 8-15
@@ -293,8 +334,8 @@ object Notifier {
         nowSec: Long,
         marqueeStep: Long = 0L,
     ): Notification {
+        val static = resolveLiveStatic(context, item)
         val lctx = com.snkb.chieftimer.locale.LanguageManager.wrap(context)
-        val icons = WidgetIcons.get(context)
         val leftSec = (item.finishAt - nowSec).coerceAtLeast(0L)
         val clockStr = formatClock(leftSec)
         val liveProgress = if (item.capturedLeftSec > 0L && item.progress in 0f..1f) {
@@ -314,11 +355,8 @@ object Notifier {
 
         // Expanded Notification Card title & subtitle
         val cardTitle = "$villageAndItem   \u2022   $clockStr"
-        val finishClock = DateFormat.getTimeFormat(context).format(Date(item.finishAt * 1000L))
-        val finishesAtStr = lctx.getString(R.string.finishes_at, finishClock)
-        val cardSubtitle = "${item.categoryTitle} \u2022 ${lctx.getString(R.string.percent_complete, pctInt)} \u2022 $finishesAtStr"
+        val cardSubtitle = "${item.categoryTitle} \u2022 ${lctx.getString(R.string.percent_complete, pctInt)} \u2022 ${static.finishesAtStr}"
 
-        val iconBmp = item.iconIds.firstNotNullOfOrNull { icons.bitmapForLevel(it, item.iconLevel, 144) }
         val timeoutMs = (leftSec * 1000L + 2_000L).coerceAtLeast(1_500L)
 
         val builder = Notification.Builder(context, CHANNEL_LIVE)
@@ -334,24 +372,24 @@ object Notifier {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setColor(item.accentColor)
             .setTimeoutAfter(timeoutMs)
-            .setContentIntent(openIntent(context))
+            .setContentIntent(static.openPi)
             .addAction(
                 Notification.Action.Builder(
                     null,
-                    lctx.getString(R.string.open_game_short),
-                    openIntent(context),
+                    static.openGameLabel,
+                    static.openPi,
                 ).build(),
             )
             .addAction(
                 Notification.Action.Builder(
                     null,
-                    lctx.getString(R.string.live_notif_dismiss),
-                    dismissLiveIntent(context, item),
+                    static.dismissLabel,
+                    static.dismissPi,
                 ).build(),
             )
 
-        if (iconBmp != null) {
-            builder.setLargeIcon(iconBmp)
+        if (static.largeIcon != null) {
+            builder.setLargeIcon(static.largeIcon)
         }
 
         if (Build.VERSION.SDK_INT >= 36) {
@@ -458,10 +496,23 @@ object Notifier {
         return try { NotificationManagerCompat.from(context).notify(id, n); true } catch (_: SecurityException) { false }
     }
 
+    private fun hasClashInstalled(context: Context): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        cachedClashInstalled?.let { (at, installed) ->
+            if (now - at < 30_000L) return installed
+        }
+        val installed = runCatching { context.packageManager.getLaunchIntentForPackage(CLASH_PACKAGE) != null }.getOrDefault(false)
+        cachedClashInstalled = now to installed
+        return installed
+    }
+
     /** Tapping a notification opens Clash of Clans if it's installed, otherwise this app. */
     private fun openIntent(context: Context): PendingIntent {
-        val intent = context.packageManager.getLaunchIntentForPackage(CLASH_PACKAGE)
-            ?: Intent(context, MainActivity::class.java)
+        val intent = if (hasClashInstalled(context)) {
+            context.packageManager.getLaunchIntentForPackage(CLASH_PACKAGE)
+        } else {
+            null
+        } ?: Intent(context, MainActivity::class.java)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }

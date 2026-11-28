@@ -176,6 +176,37 @@
         android:visibility="gone" />
 
     <TextView
+        android:id="@+id/mp_ctpot"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/minimal_chip"
+        android:fontFamily="@font/doto"
+        android:includeFontPadding="false"
+        android:paddingStart="8dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="3dp"
+        android:textColor="#FFFFFF"
+        android:textSize="11dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/mp_ctpot_undo"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/doto"
+        android:includeFontPadding="false"
+        android:paddingStart="6dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="2dp"
+        android:paddingBottom="3dp"
+        android:text="-"
+        android:textColor="#8A8A8A"
+        android:textSize="13dp"
+        android:visibility="gone" />
+
+    <TextView
         android:id="@+id/mp_ct"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

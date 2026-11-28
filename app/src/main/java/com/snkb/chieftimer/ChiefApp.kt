@@ -25,4 +25,22 @@ class ChiefApp : Application() {
         } catch (_: Throwable) {
         }
     }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (CrashReporter.isCrashProcess(this)) return
+        com.snkb.chieftimer.widget.WidgetIcons.trimIfInitialized(level)
+        if (level >= TRIM_MEMORY_BACKGROUND) {
+            com.snkb.chieftimer.ui.TavernTextureCache.trim()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (CrashReporter.isCrashProcess(this)) return
+        com.snkb.chieftimer.widget.WidgetIcons.trimIfInitialized(TRIM_MEMORY_COMPLETE)
+        com.snkb.chieftimer.ui.TavernTextureCache.trim()
+    }
 }
