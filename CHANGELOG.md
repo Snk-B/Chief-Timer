@@ -6,6 +6,18 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [4.1.2] - 2026-11-29
+
+### Added
+
+- **Optional Liquid Glass Floating Bottom Bar (Android 12+):** Translucent frosted-glass navigation capsule with AGSL optical edge refraction (Android 13+), interactive refractive droplet lens with pop-forward & velocity-coupled jelly physics on tap/scrub, soft borderless resting pill, and 3 intensity levels (*Low*, *Medium*, *High*) in *Settings → Personalization*.
+- **Optional Scroll Motion Blur:** Subtle scroll-linked motion blur (off by default for zero overhead) with automatic `JankMeter` performance guidance.
+
+### Improved
+
+- **Unified Haptic Feedback:** Centralized tactile feedback across UI controls and bottom-bar scrubbing.
+- **Settings & B.O.B Sheet Polish:** Added collapsible look cards in *Personalization*, a 3-stop village slider for finish alerts (*Home Village*, *Builder Base*, or *Both*), and cleaner scroll behavior in the B.O.B sheet.
+
 ## [4.1.1] - 2026-11-28
 
 ### Improved
