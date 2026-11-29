@@ -793,4 +793,22 @@
     <string name="quick_setup_off">Desativado</string>
     <string name="quick_setup_on">Ativado</string>
     <string name="quick_setup_continue">Entrar no Chief Timer</string>
+    <string name="settings_alerts_home_only">Vila Principal</string>
+    <string name="settings_alerts_bb_only">Base do Construtor</string>
+    <string name="settings_alerts_both">Ambas</string>
+    <string name="glass_title">Barra flutuante Liquid Glass</string>
+    <string name="glass_desc">Cápsula flutuante estilo Liquid Glass com refração nas bordas, brilho vítreo e bolha líquida acompanhando o gesto (Android 12+).</string>
+    <string name="glass_strength">Intensidade do Liquid Glass</string>
+    <string name="glass_low">Baixo</string>
+    <string name="glass_medium">Médio</string>
+    <string name="glass_high">Alto</string>
+    <string name="scroll_blur_title">Desfoque de movimento no scroll</string>
+    <string name="scroll_blur_desc">Desfoque opcional proporcional à velocidade ao rolar listas ou deslizar abas (Android 13+, desligado por padrão para economizar bateria).</string>
+    <string name="scroll_blur_off">Desligado</string>
+    <string name="scroll_blur_low">Baixo</string>
+    <string name="scroll_blur_high">Alto</string>
+    <string name="scroll_blur_advice_title">Rolagem meio travada?</string>
+    <string name="scroll_blur_advice_body">O desfoque de movimento no scroll está exigindo mais GPU neste aparelho. Deseja desligá-lo para deixar a rolagem mais fluida?</string>
+    <string name="scroll_blur_advice_off">Desligar</string>
+    <string name="scroll_blur_advice_keep">Manter ligado</string>
 </resources>

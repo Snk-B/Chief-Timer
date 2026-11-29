@@ -238,6 +238,7 @@ fun Clash3DButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
+    val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressOffset = if (pressed && enabled) 2.dp else 0.dp
@@ -261,7 +262,10 @@ fun Clash3DButton(
                 indication = null,
                 enabled = enabled,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    Haptics.tap(view)
+                    onClick()
+                },
             )
             .drawBehind {
                 val r = 11.dp.toPx()

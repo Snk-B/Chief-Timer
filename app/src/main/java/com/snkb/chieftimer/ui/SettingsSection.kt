@@ -35,11 +35,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import com.snkb.chieftimer.sync.ClipboardAutoSync
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,22 +106,43 @@ fun LazyListScope.settingsSectionItems(
             var bbAlerts by remember { mutableStateOf(Notifier.builderBaseAlerts(context)) }
             var helperAlerts by remember { mutableStateOf(Notifier.helperAlerts(context)) }
             if (settings.notificationsEnabled) {
-                Text(stringResource(R.string.settings_alerts_villages), style = MaterialTheme.typography.bodySmall, color = bodyColor)
-                TavernCheckRow(
-                    label = stringResource(R.string.settings_alerts_home),
-                    detail = stringResource(R.string.settings_alerts_home_desc),
-                    checked = homeAlerts,
-                ) { on ->
-                    homeAlerts = on
-                    Notifier.setHomeAlerts(context, on)
+                val view = androidx.compose.ui.platform.LocalView.current
+                val villageStop = when {
+                    homeAlerts && !bbAlerts -> 0
+                    !homeAlerts && bbAlerts -> 1
+                    else -> 2
                 }
-                TavernCheckRow(
-                    label = stringResource(R.string.settings_alerts_bb),
-                    detail = stringResource(R.string.settings_alerts_bb_desc),
-                    checked = bbAlerts,
-                ) { on ->
-                    bbAlerts = on
-                    Notifier.setBuilderBaseAlerts(context, on)
+                val villageLabel = when (villageStop) {
+                    0 -> stringResource(R.string.settings_alerts_home_only)
+                    1 -> stringResource(R.string.settings_alerts_bb_only)
+                    else -> stringResource(R.string.settings_alerts_both)
+                }
+                Text(
+                    "${stringResource(R.string.settings_alerts_villages)}: $villageLabel",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Slider(
+                    value = villageStop.toFloat(),
+                    onValueChange = { raw ->
+                        val next = kotlin.math.round(raw).toInt().coerceIn(0, 2)
+                        if (next != villageStop) {
+                            Haptics.step(view)
+                            val newHome = next != 1
+                            val newBb = next != 0
+                            homeAlerts = newHome
+                            bbAlerts = newBb
+                            Notifier.setHomeAlerts(context, newHome)
+                            Notifier.setBuilderBaseAlerts(context, newBb)
+                        }
+                    },
+                    valueRange = 0f..2f,
+                    steps = 1,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(stringResource(R.string.settings_alerts_home_only), style = MaterialTheme.typography.labelSmall, color = bodyColor)
+                    Text(stringResource(R.string.settings_alerts_bb_only), style = MaterialTheme.typography.labelSmall, color = bodyColor)
+                    Text(stringResource(R.string.settings_alerts_both), style = MaterialTheme.typography.labelSmall, color = bodyColor)
                 }
                 TavernCheckRow(
                     label = stringResource(R.string.settings_alerts_helpers),
@@ -504,86 +527,136 @@ fun LazyListScope.personalizationSectionItems(
     settings: AppSettings,
     onChange: ((AppSettings) -> AppSettings) -> Unit,
 ) {
-    item(key = "pers_app_look") {
+    item(key = "pers_look") {
         val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
-        SectionCard(stringResource(R.string.personalization_app_look)) {
-            ThemeSelectorGrid(
-                selectedTheme = settings.effectiveAppTheme,
-                onSelect = { key ->
-                    onChange {
-                        it.copy(
-                            appTheme = key,
-                            widgetTheme = if (it.widgetFollowsAppTheme) key else it.widgetTheme,
-                        )
-                    }
-                },
-            )
-            Text(
-                stringResource(R.string.personalization_app_look_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = bodyColor,
-            )
-        }
-    }
+        val pal = LocalChiefPalette.current
+        var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
+        val appOpen = openGroup == "app"
+        val widgetOpen = openGroup == "widget"
 
-    item(key = "pers_widgets") {
-        val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
-        SectionCard(stringResource(R.string.personalization_widgets)) {
-            SwitchRow(stringResource(R.string.personalization_widget_follow_app), settings.widgetFollowsAppTheme) { follow ->
-                onChange {
-                    if (follow) {
-                        it.copy(
-                            widgetFollowsAppTheme = true,
-                            appTheme = it.effectiveAppTheme,
-                            widgetTheme = it.effectiveAppTheme,
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            TavernStoneCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openGroup = if (appOpen) null else "app" },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.personalization_app_look),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = pal.accentLight,
+                    )
+                    Text(
+                        if (appOpen) "▲" else "▼",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = pal.accent,
+                    )
+                }
+                AnimatedVisibility(visible = appOpen) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        ThemeSelectorGrid(
+                            selectedTheme = settings.effectiveAppTheme,
+                            onSelect = { key ->
+                                onChange {
+                                    it.copy(
+                                        appTheme = key,
+                                        widgetTheme = if (it.widgetFollowsAppTheme) key else it.widgetTheme,
+                                    )
+                                }
+                            },
                         )
-                    } else {
-                        it.copy(
-                            widgetFollowsAppTheme = false,
-                            appTheme = it.effectiveAppTheme,
-                            widgetTheme = it.effectiveWidgetTheme,
+                        Text(
+                            stringResource(R.string.personalization_app_look_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = bodyColor,
                         )
                     }
                 }
             }
-            Text(
-                stringResource(R.string.personalization_widget_follow_app_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = bodyColor,
-            )
-            AnimatedVisibility(visible = !settings.widgetFollowsAppTheme) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+
+            TavernStoneCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openGroup = if (widgetOpen) null else "widget" },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        stringResource(R.string.personalization_widget_theme),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        stringResource(R.string.personalization_widgets),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = pal.accentLight,
                     )
-                    ThemeSelectorGrid(
-                        selectedTheme = settings.effectiveWidgetTheme,
-                        onSelect = { key ->
+                    Text(
+                        if (widgetOpen) "▲" else "▼",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = pal.accent,
+                    )
+                }
+                AnimatedVisibility(visible = widgetOpen) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        SwitchRow(stringResource(R.string.personalization_widget_follow_app), settings.widgetFollowsAppTheme) { follow ->
                             onChange {
-                                it.copy(
-                                    appTheme = it.effectiveAppTheme,
-                                    widgetTheme = key,
-                                    widgetFollowsAppTheme = false,
+                                if (follow) {
+                                    it.copy(
+                                        widgetFollowsAppTheme = true,
+                                        appTheme = it.effectiveAppTheme,
+                                        widgetTheme = it.effectiveAppTheme,
+                                    )
+                                } else {
+                                    it.copy(
+                                        widgetFollowsAppTheme = false,
+                                        appTheme = it.effectiveAppTheme,
+                                        widgetTheme = it.effectiveWidgetTheme,
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            stringResource(R.string.personalization_widget_follow_app_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = bodyColor,
+                        )
+                        AnimatedVisibility(visible = !settings.widgetFollowsAppTheme) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    stringResource(R.string.personalization_widget_theme),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                ThemeSelectorGrid(
+                                    selectedTheme = settings.effectiveWidgetTheme,
+                                    onSelect = { key ->
+                                        onChange {
+                                            it.copy(
+                                                appTheme = it.effectiveAppTheme,
+                                                widgetTheme = key,
+                                                widgetFollowsAppTheme = false,
+                                            )
+                                        }
+                                    },
                                 )
                             }
-                        },
-                    )
+                        }
+                        SwitchRow(stringResource(R.string.settings_live_countdown), settings.liveCountdown) { on ->
+                            onChange { it.copy(liveCountdown = on) }
+                        }
+                        Text(
+                            stringResource(R.string.settings_live_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = bodyColor,
+                        )
+                    }
                 }
             }
-            SwitchRow(stringResource(R.string.settings_live_countdown), settings.liveCountdown) { on ->
-                onChange { it.copy(liveCountdown = on) }
-            }
-            Text(
-                stringResource(R.string.settings_live_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = bodyColor,
-            )
         }
     }
 
     item(key = "pers_tabbar") {
+        val context = LocalContext.current
+        val view = androidx.compose.ui.platform.LocalView.current
         val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
         SectionCard(stringResource(R.string.tabbar_title)) {
             SwitchRow(stringResource(R.string.tabbar_floating), settings.floatingTabBar) { on ->
@@ -594,6 +667,47 @@ fun LazyListScope.personalizationSectionItems(
                 style = MaterialTheme.typography.bodyMedium,
                 color = bodyColor,
             )
+            if (GlassSetting.supported) {
+                SwitchRow(stringResource(R.string.glass_title), GlassSetting.enabled) { on ->
+                    GlassSetting.setEnabled(context, on)
+                }
+                Text(
+                    stringResource(R.string.glass_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = bodyColor,
+                )
+                AnimatedVisibility(visible = GlassSetting.enabled) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val strengthLabel = when (GlassSetting.strength) {
+                            GlassSetting.LOW -> stringResource(R.string.glass_low)
+                            GlassSetting.HIGH -> stringResource(R.string.glass_high)
+                            else -> stringResource(R.string.glass_medium)
+                        }
+                        Text(
+                            "${stringResource(R.string.glass_strength)}: $strengthLabel",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Slider(
+                            value = GlassSetting.strength.toFloat(),
+                            onValueChange = { raw ->
+                                val next = kotlin.math.round(raw).toInt().coerceIn(GlassSetting.LOW, GlassSetting.HIGH)
+                                if (next != GlassSetting.strength) {
+                                    Haptics.step(view)
+                                    GlassSetting.setStrength(context, next)
+                                }
+                            },
+                            valueRange = 0f..2f,
+                            steps = 1,
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(R.string.glass_low), style = MaterialTheme.typography.labelSmall, color = bodyColor)
+                            Text(stringResource(R.string.glass_medium), style = MaterialTheme.typography.labelSmall, color = bodyColor)
+                            Text(stringResource(R.string.glass_high), style = MaterialTheme.typography.labelSmall, color = bodyColor)
+                        }
+                    }
+                }
+            }
             SwitchRow(stringResource(R.string.settings_eco_animations), settings.ecoAnimations) { on ->
                 onChange { it.copy(ecoAnimations = on) }
             }
@@ -602,6 +716,40 @@ fun LazyListScope.personalizationSectionItems(
                 style = MaterialTheme.typography.bodyMedium,
                 color = bodyColor,
             )
+            if (ScrollBlurSetting.supported) {
+                val blurLabel = when (ScrollBlurSetting.level) {
+                    ScrollBlurSetting.LOW -> stringResource(R.string.scroll_blur_low)
+                    ScrollBlurSetting.HIGH -> stringResource(R.string.scroll_blur_high)
+                    else -> stringResource(R.string.scroll_blur_off)
+                }
+                Text(
+                    "${stringResource(R.string.scroll_blur_title)}: $blurLabel",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Slider(
+                    value = ScrollBlurSetting.level.toFloat(),
+                    onValueChange = { raw ->
+                        val next = kotlin.math.round(raw).toInt().coerceIn(ScrollBlurSetting.OFF, ScrollBlurSetting.HIGH)
+                        if (next != ScrollBlurSetting.level) {
+                            Haptics.step(view)
+                            ScrollBlurSetting.set(context, next)
+                        }
+                    },
+                    valueRange = 0f..2f,
+                    steps = 1,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(stringResource(R.string.scroll_blur_off), style = MaterialTheme.typography.labelSmall, color = bodyColor)
+                    Text(stringResource(R.string.scroll_blur_low), style = MaterialTheme.typography.labelSmall, color = bodyColor)
+                    Text(stringResource(R.string.scroll_blur_high), style = MaterialTheme.typography.labelSmall, color = bodyColor)
+                }
+                Text(
+                    stringResource(R.string.scroll_blur_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = bodyColor,
+                )
+            }
         }
     }
 
@@ -672,66 +820,78 @@ private fun SettingRow(title: String, value: String, description: String? = null
 @Composable
 fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val pal = LocalChiefPalette.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val spring = remember { androidx.compose.animation.core.Animatable(1f) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .glassTouch(spring, 1.14f)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .padding(vertical = 8.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            modifier = Modifier.graphicsLayer { scaleX = spring.value; scaleY = spring.value },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = pal.pillActiveText,
-                checkedTrackColor = pal.pillActiveTop,
-                checkedBorderColor = pal.accentLight,
-                uncheckedThumbColor = if (pal.isDark) Color(0xFF9EA9BD) else Color(0xFFBDB0A2),
-                uncheckedTrackColor = pal.barTrackBg,
-                uncheckedBorderColor = pal.cardBorder,
-            ),
-        )
+    CompositionLocalProvider(LocalTapHaptic provides false) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .glassTouch(spring, 1.14f)
+                .toggleable(value = checked, role = Role.Switch, onValueChange = { on ->
+                    Haptics.toggle(view, on)
+                    onChange(on)
+                })
+                .padding(vertical = 8.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = null,
+                modifier = Modifier.graphicsLayer { scaleX = spring.value; scaleY = spring.value },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = pal.pillActiveText,
+                    checkedTrackColor = pal.pillActiveTop,
+                    checkedBorderColor = pal.accentLight,
+                    uncheckedThumbColor = if (pal.isDark) Color(0xFF9EA9BD) else Color(0xFFBDB0A2),
+                    uncheckedTrackColor = pal.barTrackBg,
+                    uncheckedBorderColor = pal.cardBorder,
+                ),
+            )
+        }
     }
 }
 
 @Composable
 private fun TavernCheckRow(label: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val pal = LocalChiefPalette.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val spring = remember { androidx.compose.animation.core.Animatable(1f) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .glassTouch(spring, 1.14f)
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
-            .padding(vertical = 4.dp),
-    ) {
-        androidx.compose.material3.Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-            modifier = Modifier.graphicsLayer { scaleX = spring.value; scaleY = spring.value },
-            colors = androidx.compose.material3.CheckboxDefaults.colors(
-                checkedColor = pal.pillActiveTop,
-                checkmarkColor = pal.pillActiveText,
-                uncheckedColor = pal.cardBorder,
-            ),
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    CompositionLocalProvider(LocalTapHaptic provides false) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .glassTouch(spring, 1.14f)
+                .toggleable(value = checked, role = Role.Checkbox, onValueChange = { on ->
+                    Haptics.toggle(view, on)
+                    onChange(on)
+                })
+                .padding(vertical = 4.dp),
+        ) {
+            androidx.compose.material3.Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                modifier = Modifier.graphicsLayer { scaleX = spring.value; scaleY = spring.value },
+                colors = androidx.compose.material3.CheckboxDefaults.colors(
+                    checkedColor = pal.pillActiveTop,
+                    checkmarkColor = pal.pillActiveText,
+                    uncheckedColor = pal.cardBorder,
+                ),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

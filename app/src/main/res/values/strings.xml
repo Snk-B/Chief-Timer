@@ -791,4 +791,22 @@
     <string name="quick_setup_off">Off</string>
     <string name="quick_setup_on">On</string>
     <string name="quick_setup_continue">Enter Chief Timer</string>
+    <string name="settings_alerts_home_only">Home Base</string>
+    <string name="settings_alerts_bb_only">Builder Base</string>
+    <string name="settings_alerts_both">Both</string>
+    <string name="glass_title">Liquid Glass floating bar</string>
+    <string name="glass_desc">iOS-style floating glass capsule with edge refraction, vibrancy, and a liquid active lens bubble (Android 12+).</string>
+    <string name="glass_strength">Liquid Glass strength</string>
+    <string name="glass_low">Low</string>
+    <string name="glass_medium">Medium</string>
+    <string name="glass_high">High</string>
+    <string name="scroll_blur_title">Scroll motion blur</string>
+    <string name="scroll_blur_desc">Optional speed-based blur while scrolling or swiping between tabs (Android 13+, off by default for battery).</string>
+    <string name="scroll_blur_off">Off</string>
+    <string name="scroll_blur_low">Low</string>
+    <string name="scroll_blur_high">High</string>
+    <string name="scroll_blur_advice_title">Scrolling looks choppy?</string>
+    <string name="scroll_blur_advice_body">Scroll motion blur is using extra GPU work on this device. Would you like to turn it off for smoother scrolling?</string>
+    <string name="scroll_blur_advice_off">Turn off</string>
+    <string name="scroll_blur_advice_keep">Keep on</string>
 </resources>

@@ -13,6 +13,10 @@ import com.snkb.chieftimer.crash.CrashReporter
 class ChiefApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        if (!CrashReporter.isCrashProcess(this)) {
+            com.snkb.chieftimer.ui.GlassSetting.init(this)
+            com.snkb.chieftimer.ui.ScrollBlurSetting.init(this)
+        }
         // Event alerts keep one alarm for the next alert; make sure it exists (it is cleared by force-stop, not by a reboot).
         runCatching { if (!CrashReporter.isCrashProcess(this)) com.snkb.chieftimer.notify.EventAlerts.schedule(this) }
     }

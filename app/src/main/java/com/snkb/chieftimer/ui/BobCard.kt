@@ -101,23 +101,28 @@ private fun BobPlanSheet(plan: BobPlan, onDismiss: () -> Unit) {
         containerColor = pal.cardBot,
         contentColor = Color.White,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            ClashOutlinedText(
-                text = stringResource(R.string.bob_title),
-                fontSize = 19.sp,
-                color = TavernGoldLight,
-                strokeWidth = 4.5f,
-                maxLines = 2,
-            )
-            BobPlanDetailBody(plan = plan)
+        val sheetScroll = rememberScrollState()
+        // Disable overscroll stretch inside the sheet so pulling down to close doesn't jiggle.
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalOverscrollFactory provides null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .scrollBlur(rememberScrollBlur(sheetScroll))
+                    .verticalScroll(sheetScroll)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ClashOutlinedText(
+                    text = stringResource(R.string.bob_title),
+                    fontSize = 19.sp,
+                    color = TavernGoldLight,
+                    strokeWidth = 4.5f,
+                    maxLines = 2,
+                )
+                BobPlanDetailBody(plan = plan)
+            }
         }
     }
 }

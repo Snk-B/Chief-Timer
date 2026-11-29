@@ -23,8 +23,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +53,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
@@ -73,6 +78,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,26 +96,34 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.snkb.chieftimer.companion.CompanionPrefs
 import com.snkb.chieftimer.companion.CompanionService
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import com.snkb.chieftimer.R
 import com.snkb.chieftimer.core.AccountMeta
 import com.snkb.chieftimer.core.ActiveBoostState
@@ -225,8 +239,16 @@ fun ChiefTimerContent(
     val developerOpenState = rememberSaveable { mutableStateOf(false) }
     var developerOpen by developerOpenState
     val tapScope = rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
     val pager = rememberPagerState { Page.entries.size }
     val pagerFade = remember { Animatable(1f) }
+    var lastHapticPage by remember { mutableIntStateOf(pager.currentPage) }
+    LaunchedEffect(pager.currentPage) {
+        if (pager.currentPage != lastHapticPage) {
+            lastHapticPage = pager.currentPage
+            Haptics.tap(view)
+        }
+    }
     val currentPage by remember { derivedStateOf { Page.entries[pager.currentPage] } }
     val destination by remember { derivedStateOf { currentPage.dest } }
     val reduced = rememberReducedMotion()
@@ -299,17 +321,22 @@ fun ChiefTimerContent(
     }
     val hasSubTabs by remember { derivedStateOf { subPages.size > 1 } }
 
+    ProvideAppHaptics {
     BoxWithConstraints(Modifier.fillMaxSize().background(bgBrush)) {
         val wide = maxWidth >= 600.dp
         val floating = floatingOn && !wide
+        val glassActive = floating && GlassSetting.supported && GlassSetting.enabled
+        val glassSourceLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
         val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val barReserve = when {
+            glassActive -> 98.dp + navBarInset
             floating -> 84.dp + navBarInset
             wide -> navBarInset
             else -> 0.dp
         }
 
         Scaffold(
+            modifier = Modifier.glassSource(glassSourceLayer, glassActive),
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -332,6 +359,7 @@ fun ChiefTimerContent(
                 if (!floatingOn && !wide) {
                     TavernBottomNavBar(
                         current = destination,
+                        pager = pager,
                         barState = barState,
                         reduced = reduced,
                         docked = true,
@@ -361,10 +389,11 @@ fun ChiefTimerContent(
                                 .clipToBounds()
                                 .then(if (!floating || reduced) Modifier else Modifier.nestedScroll(barState.connection)),
                         ) {
+                            val pagerBlur = rememberScrollBlur(pager)
                             HorizontalPager(
                                 state = pager,
                                 key = { Page.entries[it].ordinal },
-                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pagerFade.value },
+                                modifier = Modifier.fillMaxSize().scrollBlur(pagerBlur).graphicsLayer { alpha = pagerFade.value },
                                 beyondViewportPageCount = 0,
                                 flingBehavior = PagerDefaults.flingBehavior(
                                     state = pager,
@@ -408,20 +437,28 @@ fun ChiefTimerContent(
                                                 }
                                                 Page.PLAN_BEDTIME -> BedtimePageHost(state.export, nowState, buildModel)
                                                 Page.CLASH_EVENTS -> EventsPageHost(nowState)
-                                                Page.SETTINGS -> LazyColumn(
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    contentPadding = listPadding(),
-                                                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                                                ) {
-                                                    settingsSectionItems(settings, state.export, onSettingsChange, selectedTag)
-                                                    item(key = "game_data") { GameDataCard() }
+                                                Page.SETTINGS -> {
+                                                    val settingsScroll = rememberLazyListState()
+                                                    LazyColumn(
+                                                        state = settingsScroll,
+                                                        modifier = Modifier.fillMaxSize().scrollBlur(rememberScrollBlur(settingsScroll)),
+                                                        contentPadding = listPadding(),
+                                                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                                                    ) {
+                                                        settingsSectionItems(settings, state.export, onSettingsChange, selectedTag)
+                                                        item(key = "game_data") { GameDataCard() }
+                                                    }
                                                 }
-                                                Page.PERSONALIZATION -> LazyColumn(
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    contentPadding = listPadding(),
-                                                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                                                ) {
-                                                    personalizationSectionItems(settings, onSettingsChange)
+                                                Page.PERSONALIZATION -> {
+                                                    val persScroll = rememberLazyListState()
+                                                    LazyColumn(
+                                                        state = persScroll,
+                                                        modifier = Modifier.fillMaxSize().scrollBlur(rememberScrollBlur(persScroll)),
+                                                        contentPadding = listPadding(),
+                                                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                                                    ) {
+                                                        personalizationSectionItems(settings, onSettingsChange)
+                                                    }
                                                 }
                                                 Page.SUPPORT -> SupportScreen(state, buildModel, log, timesCount)
                                             }
@@ -457,14 +494,37 @@ fun ChiefTimerContent(
         if (floating) {
             TavernBottomNavBar(
                 current = destination,
+                pager = pager,
                 barState = barState,
                 reduced = reduced,
                 docked = false,
+                glassSource = if (glassActive) glassSourceLayer else null,
                 onSelect = onNavigate,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        if (ScrollBlurAdvice.suggest) {
+            AlertDialog(
+                onDismissRequest = { ScrollBlurAdvice.answered(setupContext) },
+                title = { Text(stringResource(R.string.scroll_blur_advice_title)) },
+                text = { Text(stringResource(R.string.scroll_blur_advice_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        ScrollBlurSetting.set(setupContext, ScrollBlurSetting.OFF)
+                        ScrollBlurAdvice.answered(setupContext)
+                    }) {
+                        Text(stringResource(R.string.scroll_blur_advice_off))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { ScrollBlurAdvice.answered(setupContext) }) {
+                        Text(stringResource(R.string.scroll_blur_advice_keep))
+                    }
+                },
+            )
+        }
         if (developerOpen) DeveloperOptionsScreen(selectedTag, log, onClose = { developerOpen = false })
+    }
     }
 }
 
@@ -1197,17 +1257,20 @@ private data class AccountLiveSummary(
 @Composable
 private fun TavernBottomNavBar(
     current: Destination,
+    pager: PagerState,
     barState: TavernBarScrollState,
     reduced: Boolean,
     docked: Boolean = false,
+    glassSource: androidx.compose.ui.graphics.layer.GraphicsLayer? = null,
     onSelect: (Destination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pal = LocalChiefPalette.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val latestOnSelect by rememberUpdatedState(onSelect)
     val density = LocalDensity.current
     val navBottom = WindowInsets.navigationBars.getBottom(density)
-    val travel = with(density) { 96.dp.toPx() } + navBottom
+    val travel = with(density) { 112.dp.toPx() } + navBottom
     val hide = remember { Animatable(0f) }
     LaunchedEffect(barState, reduced, docked) {
         if (docked) {
@@ -1224,11 +1287,415 @@ private fun TavernBottomNavBar(
     val hasWood = pal.mode == ChiefThemeMode.CLASH || pal.mode == ChiefThemeMode.DARK
     val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
     val dockBg = rememberChromeBgBrush(pal) { listOf(pal.dockBgTop, pal.dockBgBot) }
+    val glassBlurLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val useGlass = !docked && glassSource != null
     val accentLight = pal.accentLight
     val accent = pal.accent
     val accentDark = pal.accentDark
     val navIndicatorTop = pal.navIndicatorTop
     val navIndicatorBot = pal.navIndicatorBot
+    val pillShape = RoundedCornerShape(32.dp)
+
+    // Continuous destination position [0..3] mapped directly from the horizontal pager swipe.
+    val liveDestPos by remember(pager) {
+        derivedStateOf {
+            val p = pager.currentPage.coerceIn(0, Page.entries.lastIndex)
+            val frac = pager.currentPageOffsetFraction
+            val curD = Page.entries[p].dest.ordinal.toFloat()
+            val nextIdx = if (frac >= 0f) (p + 1).coerceAtMost(Page.entries.lastIndex) else (p - 1).coerceAtLeast(0)
+            val nextD = Page.entries[nextIdx].dest.ordinal.toFloat()
+            curD + (nextD - curD) * kotlin.math.abs(frac)
+        }
+    }
+    var scrubbingPos by remember { mutableStateOf<Float?>(null) }
+    val bubbleAnim = remember { Animatable(current.ordinal.toFloat()) }
+    var tapTarget by remember { mutableStateOf<Destination?>(null) }
+    var tapPulse by remember { mutableStateOf(false) }
+    var tapNonce by remember { mutableIntStateOf(0) }
+    val targetDest = tapTarget ?: current
+    LaunchedEffect(current, scrubbingPos) {
+        if (scrubbingPos != null || current == tapTarget) tapTarget = null
+    }
+    LaunchedEffect(useGlass, targetDest, reduced) {
+        if (!useGlass) {
+            bubbleAnim.snapTo(targetDest.ordinal.toFloat())
+            return@LaunchedEffect
+        }
+        if (scrubbingPos == null && !pager.isScrollInProgress) {
+            val target = targetDest.ordinal.toFloat()
+            if (reduced) bubbleAnim.snapTo(target)
+            else bubbleAnim.animateTo(target, spring(dampingRatio = 0.78f, stiffness = 420f))
+        }
+    }
+    LaunchedEffect(useGlass, pager) {
+        if (!useGlass) return@LaunchedEffect
+        snapshotFlow { Triple(scrubbingPos, pager.isScrollInProgress, liveDestPos) }
+            .collect { (scrub, scrolling, live) ->
+                if (scrub != null) {
+                    bubbleAnim.snapTo(scrub)
+                } else if (scrolling) {
+                    bubbleAnim.snapTo(live)
+                }
+            }
+    }
+
+    if (useGlass) {
+        val count = Destination.entries.size
+        var isPressedOnBar by remember { mutableStateOf(false) }
+        var dragShiftTargetPx by remember { mutableFloatStateOf(0f) }
+        var dragStretchRaw by remember { mutableFloatStateOf(0f) }
+        val maxBarShiftPx = with(density) { 2.8.dp.toPx() }
+        LaunchedEffect(dragStretchRaw) {
+            if (dragStretchRaw > 0.001f) {
+                kotlinx.coroutines.delay(65L)
+                dragStretchRaw = 0f
+            }
+        }
+        LaunchedEffect(tapNonce) {
+            if (tapNonce == 0 || reduced) return@LaunchedEffect
+            val dist = tapTarget?.let { kotlin.math.abs(it.ordinal.toFloat() - bubbleAnim.value) } ?: 0f
+            tapPulse = true
+            try {
+                kotlinx.coroutines.delay(
+                    when {
+                        dist > 1.2f -> 150L
+                        dist > 0.01f -> 125L
+                        else -> 95L
+                    },
+                )
+            } finally {
+                tapPulse = false
+            }
+        }
+
+        val activePos = (scrubbingPos ?: if (pager.isScrollInProgress) liveDestPos else bubbleAnim.value)
+            .coerceIn(0f, (count - 1).toFloat())
+        val barPopTarget = if (reduced) 0f else {
+            when {
+                isPressedOnBar || scrubbingPos != null || tapPulse -> 1f
+                pager.isScrollInProgress -> {
+                    val delta = kotlin.math.abs(liveDestPos - kotlin.math.round(liveDestPos))
+                    (delta * 1.8f).coerceIn(0f, 0.75f)
+                }
+                else -> (kotlin.math.abs(targetDest.ordinal.toFloat() - bubbleAnim.value) * 1.2f).coerceIn(0f, 1f)
+            }
+        }
+        val barPop by animateFloatAsState(
+            targetValue = barPopTarget,
+            animationSpec = spring(dampingRatio = 0.86f, stiffness = 500f),
+            label = "barPop",
+        )
+        val barScaleX = 1f + 0.036f * barPop
+        val barScaleY = 1f + 0.044f * barPop
+        val barDragShiftPx by animateFloatAsState(
+            targetValue = if (reduced) 0f else dragShiftTargetPx,
+            animationSpec = spring(dampingRatio = 0.86f, stiffness = 500f),
+            label = "barDragShift",
+        )
+
+        val rawTargetEnergy = if (reduced) 0f else {
+            when {
+                isPressedOnBar || scrubbingPos != null || tapPulse -> 1f
+                pager.isScrollInProgress -> {
+                    val delta = kotlin.math.abs(liveDestPos - kotlin.math.round(liveDestPos))
+                    (delta * 2.4f).coerceIn(0f, 1f)
+                }
+                else -> (kotlin.math.abs(targetDest.ordinal.toFloat() - bubbleAnim.value) * 1.6f).coerceIn(0f, 1f)
+            }
+        }
+        val dropletEnergy by animateFloatAsState(
+            targetValue = rawTargetEnergy,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 480f),
+            label = "dropletEnergy",
+        )
+        val flightStretch = if (reduced || scrubbingPos != null) 0f else (kotlin.math.abs(bubbleAnim.velocity) * 0.012f).coerceIn(0f, 0.09f)
+        val jellyStretch by animateFloatAsState(
+            targetValue = if (reduced) 0f else maxOf(dragStretchRaw, flightStretch),
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+            label = "jellyStretch",
+        )
+
+        val stageSnapshotLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        val dropletLensLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        var stageOrigin by remember { mutableStateOf(Offset.Zero) }
+        var stageWidthPx by remember { mutableFloatStateOf(0f) }
+        var tabRowHeightPx by remember { mutableFloatStateOf(0f) }
+        var tabWidthPx by remember { mutableFloatStateOf(0f) }
+        var stepPx by remember { mutableFloatStateOf(0f) }
+        val capsulePadHPx = with(density) { 16.dp.toPx() }
+        val capsulePadVPx = with(density) { 16.dp.toPx() }
+        val innerPadPx = with(density) { 6.dp.toPx() }
+        val unscaledTabRowXPx = capsulePadHPx + innerPadPx
+        val unscaledTabRowYPx = capsulePadVPx + innerPadPx
+
+        Box(
+            modifier
+                .graphicsLayer { translationY = hide.value * travel }
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .onGloballyPositioned { coords ->
+                    stageOrigin = coords.positionInRoot()
+                    stageWidthPx = coords.size.width.toFloat()
+                },
+        ) {
+            // Layer A: Recorded at (0,0) matching stageOrigin (0 px offset!) with 16.dp breathing room on all sides for the plump droplet & pop scale.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .drawWithContent {
+                        stageSnapshotLayer.record {
+                            translate(-stageOrigin.x, -stageOrigin.y) { drawLayer(glassSource!!) }
+                            this@drawWithContent.drawContent()
+                        }
+                        this@drawWithContent.drawContent()
+                    },
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp)
+                        .graphicsLayer {
+                            scaleX = barScaleX
+                            scaleY = barScaleY
+                            translationX = barDragShiftPx
+                        }
+                        .shadow(
+                            elevation = 16.dp,
+                            shape = pillShape,
+                            ambientColor = Color.Black.copy(alpha = 0.50f),
+                            spotColor = Color.Black.copy(alpha = 0.50f),
+                        )
+                        .clip(pillShape)
+                        .liquidGlassBackdrop(
+                            source = glassSource!!,
+                            level = GlassSetting.strength,
+                            blurLayer = glassBlurLayer,
+                            tintBase = if (pal.isDark) Color(0xFF0E131D) else pal.dockBgTop,
+                            cornerRadius = 32.dp,
+                            activePop = barPop,
+                            originOverride = Offset(
+                                stageOrigin.x + capsulePadHPx + barDragShiftPx,
+                                stageOrigin.y + capsulePadVPx,
+                            ),
+                        )
+                        .border(liquidGlassRim(barPop), pillShape),
+                ) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                    ) {
+                        val spacing = 4.dp
+                        val tabWidth = (maxWidth - spacing * (count - 1)) / count
+                        val curTabWidthPx = with(density) { tabWidth.toPx() }
+                        val curStepPx = with(density) { (tabWidth + spacing).toPx() }
+                        tabWidthPx = curTabWidthPx
+                        stepPx = curStepPx
+
+                        val scrubModifier = Modifier.pointerInput(count, curStepPx) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                isPressedOnBar = true
+                                val startX = down.position.x
+                                var dragging = false
+                                var lastStep = current.ordinal
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) {
+                                            if (dragging) {
+                                                val target = kotlin.math.round(scrubbingPos ?: current.ordinal.toFloat()).toInt().coerceIn(0, count - 1)
+                                                latestOnSelect(Destination.entries[target])
+                                            }
+                                            break
+                                        }
+                                        val dx = change.position.x - startX
+                                        if (!dragging && kotlin.math.abs(dx) > viewConfiguration.touchSlop) {
+                                            dragging = true
+                                        }
+                                        if (dragging) {
+                                            change.consume()
+                                            val p = (change.position.x / curStepPx - 0.5f).coerceIn(0f, (count - 1).toFloat())
+                                            scrubbingPos = p
+                                            dragShiftTargetPx = (dx * 0.016f).coerceIn(-maxBarShiftPx, maxBarShiftPx)
+                                            val stepDelta = kotlin.math.abs(change.position.x - change.previousPosition.x) / curStepPx.coerceAtLeast(1f)
+                                            dragStretchRaw = (stepDelta * 0.55f).coerceIn(0f, 0.11f)
+                                            val snapped = kotlin.math.round(p).toInt().coerceIn(0, count - 1)
+                                            if (snapped != lastStep) {
+                                                lastStep = snapped
+                                                Haptics.step(view)
+                                            }
+                                        }
+                                    }
+                                } finally {
+                                    scrubbingPos = null
+                                    isPressedOnBar = false
+                                    dragShiftTargetPx = 0f
+                                    dragStretchRaw = 0f
+                                }
+                            }
+                        }
+
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
+                                .onSizeChanged { tabRowHeightPx = it.height.toFloat() }
+                                .then(scrubModifier),
+                        ) {
+                            // Soft borderless resting frosted pill behind icons (fades out rapidly as the droplet appears).
+                            val restingPillAlpha = (1f - dropletEnergy * 4f).coerceIn(0f, 1f)
+                            if (restingPillAlpha > 0.01f) {
+                                Box(
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            translationX = activePos * curStepPx
+                                            alpha = restingPillAlpha
+                                        }
+                                        .width(tabWidth)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .drawBehind {
+                                            drawRoundRect(
+                                                brush = Brush.verticalGradient(
+                                                    colorStops = arrayOf(
+                                                        0.0f to Color.White.copy(alpha = 0.18f),
+                                                        0.55f to Color.White.copy(alpha = 0.12f),
+                                                        1.0f to Color.White.copy(alpha = 0.15f),
+                                                    ),
+                                                ),
+                                                cornerRadius = CornerRadius(size.height * 0.5f, size.height * 0.5f),
+                                            )
+                                        },
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(spacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Destination.entries.forEach { entry ->
+                                    val proximity = (1f - kotlin.math.abs(activePos - entry.ordinal)).coerceIn(0f, 1f)
+                                    val selected = proximity > 0.5f
+                                    val iconScale by animateFloatAsState(
+                                        targetValue = 0.94f + 0.16f * proximity,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium,
+                                        ),
+                                        label = "navIconScale",
+                                    )
+                                    val iconLift by animateDpAsState(
+                                        targetValue = if (selected) (-1.5).dp else 1.dp,
+                                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+                                        label = "navIconLift",
+                                    )
+                                    val iconAlpha by animateFloatAsState(
+                                        targetValue = 0.72f + 0.28f * proximity,
+                                        animationSpec = tween(180),
+                                        label = "navIconAlpha",
+                                    )
+                                    val labelColor by animateColorAsState(
+                                        targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.78f),
+                                        animationSpec = tween(180),
+                                        label = "navLabelColor",
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                role = Role.Tab,
+                                            ) {
+                                                tapTarget = entry
+                                                tapNonce++
+                                                latestOnSelect(entry)
+                                            }
+                                            .padding(vertical = 7.dp, horizontal = 3.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Image(
+                                                painter = painterResource(entry.tavernIcon),
+                                                contentDescription = null,
+                                                modifier = Modifier
+                                                    .size(27.dp)
+                                                    .graphicsLayer {
+                                                        translationY = iconLift.toPx()
+                                                        scaleX = iconScale
+                                                        scaleY = iconScale
+                                                        alpha = iconAlpha
+                                                    },
+                                            )
+                                            ClashOutlinedText(
+                                                text = stringResource(entry.labelRes),
+                                                fontSize = 11.5.sp,
+                                                color = labelColor,
+                                                strokeWidth = if (selected) 4.4f else 3.4f,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Layer B: Prismatic Magnifying Liquid Droplet Lens ON TOP — bulges +7dp above & below the capsule during press/drag/swipe!
+            if (dropletEnergy > 0.02f && tabRowHeightPx > 0f && tabWidthPx > 0f && stageWidthPx > 0f) {
+                val capsuleCenterX = stageWidthPx * 0.5f
+                val capsuleCenterY = unscaledTabRowYPx + tabRowHeightPx * 0.5f
+                val unscaledTabCenterX = unscaledTabRowXPx + activePos * stepPx + tabWidthPx * 0.5f
+                val visualCenterX = capsuleCenterX + (unscaledTabCenterX - capsuleCenterX) * barScaleX + barDragShiftPx
+                val visualTabW = tabWidthPx * barScaleX
+                val visualTabH = tabRowHeightPx * barScaleY
+                val inflateW = with(density) { (20.dp * dropletEnergy).toPx() }
+                val inflateH = with(density) { (34.dp * dropletEnergy).toPx() }
+                val dropW = visualTabW + inflateW + visualTabW * jellyStretch
+                val dropH = (visualTabH + inflateH - visualTabH * (jellyStretch * 0.28f)).coerceAtLeast(visualTabH)
+                val minEdgePx = with(density) { 4.dp.toPx() }
+                val maxDropLeft = (stageWidthPx - dropW - minEdgePx).coerceAtLeast(minEdgePx)
+                val dropLeft = (visualCenterX - dropW * 0.5f).coerceIn(minEdgePx, maxDropLeft)
+                val dropTop = capsuleCenterY - dropH * 0.5f
+
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(dropLeft.roundToInt(), dropTop.roundToInt()) }
+                        .size(with(density) { dropW.toDp() }, with(density) { dropH.toDp() })
+                        .graphicsLayer { alpha = (dropletEnergy * 10f).coerceIn(0f, 1f) }
+                        .shadow(
+                            elevation = (4f + 12f * dropletEnergy).dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = 0.45f),
+                            spotColor = Color.Black.copy(alpha = 0.45f),
+                        )
+                        .clip(CircleShape)
+                        .liquidDropletLens(
+                            stageSnapshot = stageSnapshotLayer,
+                            dropLeftPx = dropLeft,
+                            dropTopPx = dropTop,
+                            motionEnergy = dropletEnergy,
+                            level = GlassSetting.strength,
+                            lensLayer = dropletLensLayer,
+                            accentColor = accentLight,
+                        )
+                        .border(dropletRim(dropletEnergy), CircleShape),
+                )
+            }
+        }
+        return
+    }
+
     Column(
         modifier
             .graphicsLayer { translationY = hide.value * travel }
@@ -1261,7 +1728,7 @@ private fun TavernBottomNavBar(
             val spacing = 6.dp
             val count = Destination.entries.size
             val tabWidth = (maxWidth - spacing * (count - 1)) / count
-            val indicatorX by animateDpAsState(
+            val classicIndicatorX by animateDpAsState(
                 targetValue = (tabWidth + spacing) * current.ordinal,
                 animationSpec = if (reduced) tween(120) else spring(dampingRatio = 0.75f, stiffness = 430f),
                 label = "navPillX",
@@ -1270,7 +1737,7 @@ private fun TavernBottomNavBar(
             Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 Box(
                     modifier = Modifier
-                        .graphicsLayer { translationX = indicatorX.toPx() }
+                        .graphicsLayer { translationX = classicIndicatorX.toPx() }
                         .width(tabWidth)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(12.dp))
@@ -1319,12 +1786,12 @@ private fun TavernBottomNavBar(
                         )
                         val iconAlpha by animateFloatAsState(
                             targetValue = if (selected) 1f else 0.68f,
-                            animationSpec = tween(220),
+                            animationSpec = tween(180),
                             label = "navIconAlpha",
                         )
                         val labelColor by animateColorAsState(
                             targetValue = if (selected) TavernGoldLight else secondaryColor,
-                            animationSpec = tween(220),
+                            animationSpec = tween(180),
                             label = "navLabelColor",
                         )
 
@@ -1360,7 +1827,7 @@ private fun TavernBottomNavBar(
                                     text = stringResource(entry.labelRes),
                                     fontSize = 11.5.sp,
                                     color = labelColor,
-                                    strokeWidth = if (selected) 4.2f else 3.4f,
+                                    strokeWidth = if (selected) 4.4f else 3.4f,
                                     maxLines = 1,
                                 )
                             }

@@ -169,7 +169,7 @@ fun TimerDashboard(
     LazyVerticalGrid(
         columns = GridCells.Fixed(if (wide) 2 else 1),
         state = gridState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().scrollBlur(rememberScrollBlur(gridState)),
         contentPadding = listPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
