@@ -66,6 +66,8 @@ data class AccountMeta(
     val name: String? = null,
     /** Town Hall level from the last sync, for the account picture. */
     val townHall: Int? = null,
+    /** Resolved Town Hall 19 theme ("archer", "barbarian", "wizard") for account pickers/widgets. */
+    val townHallTheme: String? = null,
 ) {
     val displayName: String get() = name?.trim()?.takeIf { it.isNotEmpty() } ?: AppSettings.DEFAULT_PLAYER_NAME
 }
@@ -111,6 +113,8 @@ data class AccountSettings(
     val totalBuildersOverride: Int? = null,
     val boosts: BoostSettings = BoostSettings(),
     val playerName: String? = null,
+    /** Chosen Town Hall 19 theme ("archer", "barbarian", "wizard"); null = the first owned one. */
+    val townHallTheme: String? = null,
 ) {
     val displayName: String get() = playerName?.trim()?.takeIf { it.isNotEmpty() } ?: AppSettings.DEFAULT_PLAYER_NAME
     val needsPlayerName: Boolean get() = playerName == null
@@ -144,6 +148,8 @@ data class AppSettings(
     val widgetFollowsAppTheme: Boolean = true,
     val floatingTabBar: Boolean = true,
     val ecoAnimations: Boolean = false,
+    /** Chosen Town Hall 19 theme of the selected account; see [AccountSettings.townHallTheme]. */
+    val townHallTheme: String? = null,
 ) {
     val effectiveAppTheme: String get() = appTheme ?: widgetTheme
     val effectiveWidgetTheme: String get() = if (widgetFollowsAppTheme) effectiveAppTheme else widgetTheme

@@ -60,6 +60,10 @@ data class WidgetModel(
     val clockTower: ClockTowerPill? = null,
     /** Builder Base Clock Tower potion; tap adds 1h (9h saved at 10x for BB builders & Star Lab). */
     val clockTowerPotion: BoostPill = BoostPill(BoostType.CLOCK_TOWER_POTION, null),
+    /** Town Hall 19 theme shown in the app ("archer", ...), or null for the plain picture. */
+    val townHallTheme: String? = null,
+    /** Themes the account owns and can pick from (only Town Hall 19); the picker needs two or more. */
+    val townHallThemes: List<String> = emptyList(),
 ) {
     /** Show the Builder Base section only when there is something running or just finished there. */
     val showBuilderBase: Boolean get() = bbRows.isNotEmpty() || (starLabRow != null && starLabRow.kind != RowKind.IDLE)
@@ -333,6 +337,8 @@ object WidgetModelBuilder {
             text = text,
             clockTower = clockTower,
             clockTowerPotion = pills(BoostType.CLOCK_TOWER_POTION),
+            townHallTheme = TownHallThemes.resolve(export.townHallLevel, export.buildingVariants, settings.townHallTheme),
+            townHallThemes = TownHallThemes.owned(export.townHallLevel, export.buildingVariants),
         )
     }
 

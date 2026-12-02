@@ -96,18 +96,18 @@ internal fun rememberNamedGameIcon(name: String, sizeDp: Dp, enabled: Boolean = 
  * Loads high-res Town Hall artwork from RAM cache or asynchronously on [Dispatchers.IO].
  */
 @Composable
-internal fun rememberTownHallIcon(level: Int?, sizeDp: Dp, minPx: Int = 0): ImageBitmap? {
+internal fun rememberTownHallIcon(level: Int?, sizeDp: Dp, minPx: Int = 0, theme: String? = null): ImageBitmap? {
     val context = LocalContext.current
     val density = LocalDensity.current
     val version = MaxDataStore.version
     val sizePx = maxOf(with(density) { sizeDp.roundToPx() }, minPx).coerceAtLeast(1)
-    var bitmap by remember(level, sizePx, version) {
-        mutableStateOf(WidgetIcons.get(context).cachedTownHallImage(level, sizePx))
+    var bitmap by remember(level, sizePx, version, theme) {
+        mutableStateOf(WidgetIcons.get(context).cachedTownHallImage(level, sizePx, theme))
     }
     if (level != null && bitmap == null) {
-        LaunchedEffect(level, sizePx, version) {
+        LaunchedEffect(level, sizePx, version, theme) {
             val loaded = withContext(Dispatchers.IO) {
-                WidgetIcons.get(context).townHallImage(level, sizePx)
+                WidgetIcons.get(context).townHallImage(level, sizePx, theme)
             }
             if (loaded != null) bitmap = loaded
         }

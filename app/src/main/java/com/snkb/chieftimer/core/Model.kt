@@ -118,6 +118,8 @@ data class VillageExport(
     val starLabLevel: Int? = null,
     /** Home village Laboratory level when `buildings` lists it. */
     val labLevel: Int? = null,
+    /** `building_variants`: Town Hall 19 themes the account owns (game IDs 119000000-2). */
+    val buildingVariants: List<Int> = emptyList(),
 ) {
     /** Builders derived from the export: huts + B.O.B. Null if no huts were found. */
     val derivedTotalBuilders: Int?

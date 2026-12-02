@@ -430,6 +430,7 @@ fun ChiefTimerContent(
                                                     onDeleteAccount = onDeleteAccount,
                                                     wide = wide,
                                                     export = state.export,
+                                                    onPickTheme = { theme -> onSettingsChange { it.copy(townHallTheme = theme) } },
                                                 )
                                                 Page.PLAN_ROAD -> {
                                                     val roadModel = remember(buildModel) { buildModel(0L) }
@@ -546,6 +547,7 @@ private fun TimersPageHost(
     onDeleteAccount: (String) -> Unit,
     wide: Boolean,
     export: VillageExport?,
+    onPickTheme: (String) -> Unit,
 ) {
     val active = LocalPageActiveState.current.value
     val displayNowState = remember { mutableLongStateOf(nowState.value) }
@@ -601,6 +603,7 @@ private fun TimersPageHost(
         wide = wide,
         export = export,
         appState = state,
+        onPickTheme = onPickTheme,
     )
 }
 
@@ -1028,7 +1031,7 @@ internal fun HeaderAccountChip(
 
                 accounts.forEach { acct ->
                     val isCurrent = acct.tag == selectedAccount?.tag
-                    val thBmp = rememberTownHallIcon(acct.townHall, 48.dp, minPx = 160)
+                    val thBmp = rememberTownHallIcon(acct.townHall, 48.dp, minPx = 160, theme = acct.townHallTheme)
                     val summary = summaries[acct.tag]
                     TavernStoneCard(
                         highlighted = isCurrent,

@@ -31,6 +31,16 @@ object SyncRunner {
         null
     }
 
+    /** What Android reports about the clipboard right now (for the sync log only; no content is written). */
+    private fun clipboardDetails(context: Context): String = runCatching {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = cm.primaryClip
+        val desc = cm.primaryClipDescription
+        "hasClip=${cm.hasPrimaryClip()}, items=${clip?.itemCount ?: "null"}, " +
+            "types=${desc?.let { d -> (0 until d.mimeTypeCount).joinToString("|") { d.getMimeType(it) } } ?: "null"}, " +
+            "android=${android.os.Build.VERSION.SDK_INT}"
+    }.getOrElse { "details unavailable (${it.javaClass.simpleName})" }
+
     /**
      * Parses [clipboard], saves the new state to the account matching export tag, logs the result and refreshes widgets.
      */
@@ -43,6 +53,8 @@ object SyncRunner {
         val lctx = com.snkb.chieftimer.locale.LanguageManager.wrap(context)
         val result = try {
             if (clipboard.isNullOrBlank()) {
+                // Log clipboard metadata (never content) to tell "nothing copied" from "Android blocked/non-text".
+                repo.log(source, false, "Clipboard read gave no text. " + clipboardDetails(app))
                 val msg = if (isPt) "Falha na sincronização: A área de transferência está vazia"
                           else if (isRu) "Ошибка синхронизации: Буфер обмена пуст"
                           else "Sync failed: Clipboard is empty"

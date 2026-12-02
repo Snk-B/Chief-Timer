@@ -128,17 +128,23 @@ object RoadWidgetUpdater {
             val tag = repo.getWidgetAccount(id) ?: fallback
             val name = accounts.firstOrNull { it.tag == tag }?.displayName
             val export = tag?.let { repo.getAccountState(it).export }
+            val acctSettings = tag?.let { repo.getAccountSettings(it) }
+            val townHallTheme = com.snkb.chieftimer.core.TownHallThemes.resolve(
+                export?.townHallLevel,
+                export?.buildingVariants.orEmpty(),
+                acctSettings?.townHallTheme,
+            )
             val builders = if (tag == null) 1 else
-                AppSettings(totalBuildersOverride = repo.getAccountSettings(tag).totalBuildersOverride).totalBuilders(export)
+                AppSettings(totalBuildersOverride = acctSettings?.totalBuildersOverride).totalBuilders(export)
             val baseRoad = export?.let { RoadToMaxCalc.compute(data, it) }
             val gp = if (applyGp && tag != null) com.snkb.chieftimer.sync.GoldPassStore.reduction(app, tag) else com.snkb.chieftimer.core.GoldPassReduction.NONE
             val road = baseRoad?.withGoldPass(gp)
             val theme = repo.getWidgetTheme(id)
             val widthDp = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
             val pal = renderer.palette(theme)
-            val signature = Objects.hash(road, theme, pal.gold, pal.sub, widthDp >= WIDE_DP, tag, name, builders, multi, Locale.getDefault())
+            val signature = Objects.hash(road, theme, pal.gold, pal.sub, widthDp >= WIDE_DP, tag, name, builders, multi, townHallTheme, Locale.getDefault())
             if (!force && lastDrawn[id] == signature) continue
-            runCatching { manager.updateAppWidget(id, render(app, renderer, road, theme, widthDp >= WIDE_DP, name, builders, id, multi, tag)) }
+            runCatching { manager.updateAppWidget(id, render(app, renderer, road, theme, widthDp >= WIDE_DP, name, builders, id, multi, tag, townHallTheme)) }
                 .onSuccess { lastDrawn[id] = signature }
         }
         return ids.size
@@ -155,6 +161,7 @@ object RoadWidgetUpdater {
         appWidgetId: Int,
         multipleAccounts: Boolean,
         accountTag: String? = null,
+        townHallTheme: String? = null,
     ): RemoteViews {
         val ctx = LanguageManager.wrap(context)
         val t = renderer.palette(theme)
@@ -167,7 +174,7 @@ object RoadWidgetUpdater {
         rv.setTextColor(R.id.who, t.text)
         rv.setTextColor(R.id.empty, t.text)
 
-        val thBmp = road?.let { icons.bitmapForLevel(1000001, it.townHall, iconPx) }
+        val thBmp = road?.let { icons.townHall(it.townHall, iconPx, townHallTheme) ?: icons.bitmapForLevel(1000001, it.townHall, iconPx) }
         if (thBmp != null) {
             rv.setImageViewBitmap(R.id.who_th_icon, thBmp)
             rv.setViewVisibility(R.id.who_th_icon, View.VISIBLE)
@@ -332,9 +339,9 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                             if (accounts.isNotEmpty()) {
                                 items(accounts) { acct ->
                                     val isSel = acct.tag == selectedTag
-                                    val thBmp = remember(acct.townHall) {
+                                    val thBmp = remember(acct.townHall, acct.townHallTheme) {
                                         val px = maxOf(with(density) { 52.dp.roundToPx() }, 160)
-                                        WidgetIcons.get(context).townHall(acct.townHall, px)?.asImageBitmap()
+                                        WidgetIcons.get(context).townHall(acct.townHall, px, acct.townHallTheme)?.asImageBitmap()
                                     }
                                     TavernStoneCard(
                                         highlighted = isSel,

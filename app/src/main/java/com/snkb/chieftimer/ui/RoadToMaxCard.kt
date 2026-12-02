@@ -188,6 +188,7 @@ internal fun RoadToMaxCard(
     builders: Int,
     playerName: String = "Chief",
     accountTag: String = "",
+    townHallTheme: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -258,7 +259,7 @@ internal fun RoadToMaxCard(
     }
     var sharingCard by remember { mutableStateOf(false) }
 
-    val thBmp = rememberTownHallIcon(road.townHall, 64.dp, minPx = 192)
+    val thBmp = rememberTownHallIcon(road.townHall, 64.dp, minPx = 192, theme = townHallTheme)
     fun items(group: Char) = road.items.filter { it.group == group }
     fun bbItems(group: Char) = bbRoad?.items.orEmpty().filter { it.group == group }
 

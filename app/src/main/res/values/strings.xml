@@ -809,4 +809,12 @@
     <string name="scroll_blur_advice_body">Scroll motion blur is using extra GPU work on this device. Would you like to turn it off for smoother scrolling?</string>
     <string name="scroll_blur_advice_off">Turn off</string>
     <string name="scroll_blur_advice_keep">Keep on</string>
+    <string name="finishes_tomorrow_at">Finishes tomorrow at %1$s</string>
+    <string name="finishes_day_at">Finishes %1$s at %2$s</string>
+    <string name="th_theme_title">Town Hall theme</string>
+    <string name="th_theme_hint">The game does not say which theme your Town Hall wears, so pick yours.</string>
+    <string name="th_theme_archer">Archer Hall</string>
+    <string name="th_theme_barbarian">Barbarian Hall</string>
+    <string name="th_theme_wizard">Wizard Hall</string>
+    <string name="th_theme_bubble">Tap to change your Town Hall theme</string>
 </resources>

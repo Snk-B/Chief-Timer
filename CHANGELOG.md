@@ -6,6 +6,18 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [4.1.3] - 2026-12-02
+
+### Added
+
+- **Town Hall 19 Themes (Archer, Barbarian & Wizard Hall):** Parses `building_variants` from the village export, bundles high-resolution 384 px TH19 themed artwork, automatically displays an account's owned theme, and lets TH19 players with 2+ themes tap the Town Hall icon on *Timers* to pick their theme per account (with a one-time tooltip hint). Propagates the resolved theme across the Account Switcher, *Road to max*, and the *Road to max* widget.
+- **Town Hall Artwork Guard Tests:** Added `TownHallArtTest` and `TownHallThemesTest` to verify every Town Hall level (`1..maxTownHall`) and TH19 theme has bundled artwork.
+
+### Improved
+
+- **Live Notification Day & Tomorrow Awareness:** Expanded Live Notification subtitles now distinguish today, tomorrow (*"Finishes tomorrow at HH:mm"*), and later dates when an upgrade finishes after midnight, automatically refreshing across midnight.
+- **Clipboard Sync Diagnostics:** Logs safe Android clipboard metadata (`hasClip`, item count, MIME types, SDK version — never clipboard content) in *Recent activity* when a clipboard read returns no text.
+
 ## [4.1.2] - 2026-11-29
 
 ### Added

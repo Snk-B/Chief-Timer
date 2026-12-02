@@ -811,4 +811,12 @@
     <string name="scroll_blur_advice_body">O desfoque de movimento no scroll está exigindo mais GPU neste aparelho. Deseja desligá-lo para deixar a rolagem mais fluida?</string>
     <string name="scroll_blur_advice_off">Desligar</string>
     <string name="scroll_blur_advice_keep">Manter ligado</string>
+    <string name="finishes_tomorrow_at">Termina amanhã às %1$s</string>
+    <string name="finishes_day_at">Termina %1$s às %2$s</string>
+    <string name="th_theme_title">Tema do Centro de Vila</string>
+    <string name="th_theme_hint">O jogo não informa qual tema está equipado no seu Centro de Vila, então escolha o seu.</string>
+    <string name="th_theme_archer">Salão das Arqueiras</string>
+    <string name="th_theme_barbarian">Salão dos Bárbaros</string>
+    <string name="th_theme_wizard">Salão dos Magos</string>
+    <string name="th_theme_bubble">Toque para trocar o tema do CV</string>
 </resources>

@@ -84,6 +84,8 @@ class Cv19UpdateTest {
 
         assertEquals("#2RYC2UCUJ", export.tag)
         assertEquals(19, export.townHallLevel)
+        assertEquals(listOf(119000002), export.buildingVariants)
+        assertEquals("barbarian", TownHallThemes.resolve(export.townHallLevel, export.buildingVariants, null))
         assertEquals(4, export.helpers.size)
 
         // Helper 93000003 (Prospector) and 93000002 (Alchemist)

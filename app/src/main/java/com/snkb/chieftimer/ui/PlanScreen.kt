@@ -150,6 +150,7 @@ internal fun PlanPage(export: VillageExport?, model: WidgetModel, now: Long, pag
             builders = model.buildersTotal,
             playerName = model.playerName,
             accountTag = model.accountTag,
+            townHallTheme = model.townHallTheme,
             modifier = Modifier.fillMaxSize(),
         )
         return

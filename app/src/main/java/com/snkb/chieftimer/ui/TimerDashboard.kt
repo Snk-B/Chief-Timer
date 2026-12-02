@@ -116,6 +116,7 @@ fun TimerDashboard(
     wide: Boolean = false,
     export: VillageExport? = null,
     appState: com.snkb.chieftimer.core.AppState = com.snkb.chieftimer.core.AppState(),
+    onPickTheme: (String) -> Unit = {},
 ) {
     var filter by rememberSaveable { mutableStateOf(TimerFilter.ALL) }
     var calendar by rememberSaveable { mutableStateOf(false) }
@@ -183,6 +184,7 @@ fun TimerDashboard(
                     lastDiff = appState.lastDiff,
                     busy = busy,
                     onSync = onSync,
+                    onPickTheme = onPickTheme,
                 )
             }
         } else {
@@ -315,13 +317,21 @@ private fun TavernVillageCommandBanner(
     lastDiff: com.snkb.chieftimer.core.SyncDiff?,
     busy: Boolean,
     onSync: () -> Unit,
+    onPickTheme: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val failed = lastSync?.ok == false
     var showDetails by rememberSaveable { mutableStateOf(false) }
+    var pickTheme by rememberSaveable { mutableStateOf(false) }
 
     val pal = LocalChiefPalette.current
-    val thBitmap = rememberTownHallIcon(model.townHall, 80.dp, minPx = 256)
+    val thBitmap = rememberTownHallIcon(model.townHall, 80.dp, minPx = 256, theme = model.townHallTheme)
+    val canPick = model.townHallThemes.size > 1
+    // A one-time bubble on the picture tells Town Hall 19 players they can change the theme.
+    var hint by remember(canPick) { mutableStateOf(canPick && !ThemeHint.seen(context)) }
+    fun closeHint() { hint = false; ThemeHint.markSeen(context) }
+    LaunchedEffect(hint) { if (hint) { kotlinx.coroutines.delay(9_000); closeHint() } }
     val dayUnit = stringResource(R.string.time_day_short)
 
     TavernWoodBanner {
@@ -332,12 +342,38 @@ private fun TavernVillageCommandBanner(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (thBitmap != null) {
-                Image(
-                    bitmap = thBitmap,
-                    contentDescription = null,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier.size(64.dp),
-                )
+                Box {
+                    Image(
+                        bitmap = thBitmap,
+                        contentDescription = null,
+                        filterQuality = FilterQuality.High,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .then(if (canPick) Modifier.clickable { closeHint(); pickTheme = true } else Modifier),
+                    )
+                    if (hint) {
+                        androidx.compose.ui.window.Popup(
+                            alignment = Alignment.TopStart,
+                            offset = androidx.compose.ui.unit.IntOffset(0, with(density) { (-44).dp.roundToPx() }),
+                            onDismissRequest = { closeHint() },
+                        ) {
+                            androidx.compose.material3.Surface(
+                                onClick = { closeHint() },
+                                shape = MaterialTheme.shapes.extraLarge,
+                                color = MaterialTheme.colorScheme.inverseSurface,
+                                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                shadowElevation = 6.dp,
+                            ) {
+                                Text(
+                                    stringResource(R.string.th_theme_bubble),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
             Column(
                 modifier = Modifier.weight(1f),
@@ -381,6 +417,16 @@ private fun TavernVillageCommandBanner(
                     }
                 }
             }
+        }
+
+        if (pickTheme && canPick) {
+            TownHallThemePickerDialog(
+                townHall = model.townHall,
+                current = model.townHallTheme,
+                themes = model.townHallThemes,
+                onPick = onPickTheme,
+                onDismiss = { pickTheme = false },
+            )
         }
 
         // Middle Metallic Ribbon: Next Finish
@@ -1249,5 +1295,74 @@ private fun SmartAlertPill(
                 .clickable(onClick = onDismiss)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
+    }
+}
+
+/** Pick which Town Hall 19 theme this account uses (the export lists owned themes but not the equipped one). */
+@Composable
+private fun TownHallThemePickerDialog(
+    townHall: Int?,
+    current: String?,
+    themes: List<String>,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.th_theme_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.th_theme_hint), style = MaterialTheme.typography.bodyMedium)
+                themes.forEach { theme ->
+                    val picture = rememberTownHallIcon(townHall, 48.dp, minPx = 160, theme = theme)
+                    val label = when (theme) {
+                        "archer" -> R.string.th_theme_archer
+                        "barbarian" -> R.string.th_theme_barbarian
+                        else -> R.string.th_theme_wizard
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .clickable {
+                                onPick(theme)
+                                onDismiss()
+                            }
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (picture != null) {
+                            Image(
+                                bitmap = picture,
+                                contentDescription = null,
+                                filterQuality = FilterQuality.High,
+                                modifier = Modifier.size(48.dp),
+                            )
+                        }
+                        Text(
+                            stringResource(label),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        androidx.compose.material3.RadioButton(selected = theme == current, onClick = null)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
+}
+
+/** Remembers that the "tap to change theme" bubble was shown, so it appears once. */
+private object ThemeHint {
+    private const val PREFS = "th_theme_hint"
+    fun seen(c: android.content.Context): Boolean =
+        runCatching { c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getBoolean("seen", false) }
+            .getOrDefault(false)
+    fun markSeen(c: android.content.Context) {
+        runCatching { c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean("seen", true).apply() }
     }
 }

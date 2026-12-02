@@ -285,6 +285,7 @@ object Notifier {
     private data class LiveStaticCache(
         val key: String,
         val langAnd24h: String,
+        val dayKey: Long,
         val largeIcon: Icon?,
         val finishesAtStr: String,
         val openGameLabel: String,
@@ -299,22 +300,45 @@ object Notifier {
     @Volatile
     private var cachedClashInstalled: Pair<Long, Boolean>? = null
 
+    /** Calendar days from [nowMs] to [finishMs] in [zone]: 0 for today, 1 for tomorrow, etc. (never below 0). */
+    internal fun daysAhead(nowMs: Long, finishMs: Long, zone: java.time.ZoneId): Int {
+        val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val day = java.time.Instant.ofEpochMilli(finishMs).atZone(zone).toLocalDate()
+        return java.time.temporal.ChronoUnit.DAYS.between(today, day).toInt().coerceAtLeast(0)
+    }
+
     private fun resolveLiveStatic(context: Context, item: LiveCountdownItem): LiveStaticCache {
         val lang = com.snkb.chieftimer.locale.LanguageManager.language(context)
         val langAnd24h = "$lang:${DateFormat.is24HourFormat(context)}"
+        val zone = java.time.ZoneId.systemDefault()
+        val nowMs = System.currentTimeMillis()
+        val dayKey = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().toEpochDay()
         val key = "${item.accountTag}:${item.jobKey}:${item.finishAt}"
         cachedLiveStatic?.let { c ->
-            if (c.key == key && c.langAnd24h == langAnd24h) return c
+            if (c.key == key && c.langAnd24h == langAnd24h && c.dayKey == dayKey) return c
         }
         val lctx = com.snkb.chieftimer.locale.LanguageManager.wrap(context)
         val icons = WidgetIcons.get(context)
         val iconBmp = item.iconIds.firstNotNullOfOrNull { icons.bitmapForLevel(it, item.iconLevel, 144) }
-        val finishClock = DateFormat.getTimeFormat(context).format(Date(item.finishAt * 1000L))
+        val finishMs = item.finishAt * 1000L
+        val finishClock = DateFormat.getTimeFormat(context).format(Date(finishMs))
+        val locale = lctx.resources.configuration.locales.let { if (it.isEmpty) java.util.Locale.getDefault() else it[0] }
+        val days = daysAhead(nowMs, finishMs, zone)
+        val finishesAtStr = when (days) {
+            0 -> lctx.getString(R.string.finishes_at, finishClock)
+            1 -> lctx.getString(R.string.finishes_tomorrow_at, finishClock)
+            else -> {
+                val pattern = DateFormat.getBestDateTimePattern(locale, "EEEdMMM")
+                val dayText = java.text.SimpleDateFormat(pattern, locale).format(Date(finishMs))
+                lctx.getString(R.string.finishes_day_at, dayText, finishClock)
+            }
+        }
         return LiveStaticCache(
             key = key,
             langAnd24h = langAnd24h,
+            dayKey = dayKey,
             largeIcon = iconBmp?.let { Icon.createWithBitmap(it) },
-            finishesAtStr = lctx.getString(R.string.finishes_at, finishClock),
+            finishesAtStr = finishesAtStr,
             openGameLabel = lctx.getString(R.string.open_game_short),
             dismissLabel = lctx.getString(R.string.live_notif_dismiss),
             openPi = openIntent(context),

@@ -511,4 +511,12 @@
     <string name="overview_widget_name">सभी गाँव सारांश</string>
     <string name="overview_widget_title">सभी गाँव</string>
     <string name="overview_widget_description">सभी सहेजे गए गाँवों के खाली बिल्डर और लैब टाइमर एक साथ देखें।</string>
+    <string name="finishes_tomorrow_at">कल %1$s पर पूरा होगा</string>
+    <string name="finishes_day_at">%1$s को %2$s पर पूरा होगा</string>
+    <string name="th_theme_title">टाउन हॉल थीम</string>
+    <string name="th_theme_hint">गेम यह नहीं बताता कि आपके टाउन हॉल पर कौन सी थीम लगी है, इसलिए अपनी थीम चुनें।</string>
+    <string name="th_theme_archer">आर्चर हॉल</string>
+    <string name="th_theme_barbarian">बार्बेरियन हॉल</string>
+    <string name="th_theme_wizard">विज़ार्ड हॉल</string>
+    <string name="th_theme_bubble">टाउन हॉल थीम बदलने के लिए टैप करें</string>
 </resources>

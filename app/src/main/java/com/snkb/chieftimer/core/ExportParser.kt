@@ -118,6 +118,9 @@ object ExportParser {
             val id = h.int("data") ?: return@mapNotNull null
             Helper(dataId = id, level = h.int("lvl") ?: 0, cooldown = h.long("helper_cooldown") ?: 0L)
         }
+        val buildingVariants = root.array("building_variants")
+            ?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+            .orEmpty()
 
         val success = ParseResult.Success(
             VillageExport(
@@ -145,6 +148,7 @@ object ExportParser {
                 hasStarLab = starLab != null || root.array("units2").objects().isNotEmpty(),
                 starLabLevel = starLab?.int("lvl"),
                 labLevel = homeLab?.int("lvl"),
+                buildingVariants = buildingVariants,
             )
         )
         if (trimmed.length <= 250_000) {

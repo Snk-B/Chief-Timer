@@ -44,4 +44,17 @@ class NotifierFormatTest {
         val capped = Notifier.buildFixedWidthPadding(500f, fillers, maxChars = 4)
         assertEquals(4, capped.length)
     }
+
+    @Test
+    fun daysAheadDetectsTodayTomorrowAndFutureCalendarDays() {
+        val zone = java.time.ZoneId.of("America/Sao_Paulo")
+        fun ms(d: Int, h: Int, m: Int = 0) =
+            java.time.ZonedDateTime.of(2026, 12, d, h, m, 0, 0, zone).toInstant().toEpochMilli()
+
+        assertEquals(0, Notifier.daysAhead(ms(2, 17, 36), ms(2, 23, 50), zone))
+        assertEquals(1, Notifier.daysAhead(ms(2, 17, 36), ms(3, 6, 0), zone))
+        assertEquals(1, Notifier.daysAhead(ms(2, 17, 36), ms(3, 18, 47), zone))
+        assertEquals(2, Notifier.daysAhead(ms(2, 17, 36), ms(4, 9, 0), zone))
+        assertEquals(0, Notifier.daysAhead(ms(2, 17, 36), ms(1, 9, 0), zone))
+    }
 }

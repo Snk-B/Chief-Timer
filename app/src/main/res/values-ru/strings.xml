@@ -566,4 +566,12 @@
     <string name="overview_widget_name">Обзор всех деревень</string>
     <string name="overview_widget_title">Все деревни</string>
     <string name="overview_widget_description">Компактная сводка свободных строителей и лаборатории по всем сохранённым деревням.</string>
+    <string name="finishes_tomorrow_at">Завершится завтра в %1$s</string>
+    <string name="finishes_day_at">Завершится %1$s в %2$s</string>
+    <string name="th_theme_title">Тема ратуши</string>
+    <string name="th_theme_hint">Игра не указывает, какая тема сейчас активна на ратуше, поэтому выберите свою.</string>
+    <string name="th_theme_archer">Зал лучниц</string>
+    <string name="th_theme_barbarian">Зал варваров</string>
+    <string name="th_theme_wizard">Зал колдунов</string>
+    <string name="th_theme_bubble">Нажмите, чтобы сменить тему ратуши</string>
 </resources>

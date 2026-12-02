@@ -17,6 +17,7 @@ import com.snkb.chieftimer.core.NameMap
 import com.snkb.chieftimer.core.SyncLog
 import com.snkb.chieftimer.core.SyncLogEntry
 import com.snkb.chieftimer.core.SyncLogic
+import com.snkb.chieftimer.core.TownHallThemes
 import com.snkb.chieftimer.core.UpgradeTimes
 import com.snkb.chieftimer.core.VillageExport
 import com.snkb.chieftimer.core.normalizeTag
@@ -58,10 +59,16 @@ class StateRepository(context: Context) {
                 totalBuildersOverride = oldSettings.totalBuildersOverride,
                 boosts = oldSettings.boosts,
                 playerName = oldSettings.playerName,
+                townHallTheme = oldSettings.townHallTheme,
             )
             prefs[settingsKey(tag)] = acctSettings.encode()
+            val resolvedTheme = TownHallThemes.resolve(
+                oldState.export?.townHallLevel,
+                oldState.export?.buildingVariants.orEmpty(),
+                oldSettings.townHallTheme,
+            )
             val index = AccountsIndex(
-                accounts = listOf(AccountMeta(tag, oldSettings.playerName, oldState.export?.townHallLevel)),
+                accounts = listOf(AccountMeta(tag, oldSettings.playerName, oldState.export?.townHallLevel, resolvedTheme)),
                 selectedTag = tag,
             )
             prefs[ACCOUNTS_INDEX] = index.encode()
@@ -84,7 +91,12 @@ class StateRepository(context: Context) {
             val tag = oldState.export?.tag?.let { normalizeTag(it) }
             if (tag != null) {
                 val oldSettings = AppSettings.decode(prefs[OLD_SETTINGS])
-                listOf(AccountMeta(tag, oldSettings.playerName, oldState.export?.townHallLevel))
+                val resolvedTheme = TownHallThemes.resolve(
+                    oldState.export?.townHallLevel,
+                    oldState.export?.buildingVariants.orEmpty(),
+                    oldSettings.townHallTheme,
+                )
+                listOf(AccountMeta(tag, oldSettings.playerName, oldState.export?.townHallLevel, resolvedTheme))
             } else emptyList()
         } else {
             AccountsIndex.decode(prefs[ACCOUNTS_INDEX]).accounts
@@ -129,6 +141,7 @@ class StateRepository(context: Context) {
                 widgetFollowsAppTheme = global.widgetFollowsAppTheme,
                 floatingTabBar = global.floatingTabBar,
                 ecoAnimations = global.ecoAnimations,
+                townHallTheme = acctSettings.townHallTheme,
             )
         }
     }.distinctUntilChanged()
@@ -159,6 +172,7 @@ class StateRepository(context: Context) {
             widgetFollowsAppTheme = global.widgetFollowsAppTheme,
             floatingTabBar = global.floatingTabBar,
             ecoAnimations = global.ecoAnimations,
+            townHallTheme = acct.townHallTheme,
         )
     }
 
@@ -233,10 +247,16 @@ class StateRepository(context: Context) {
             val index = AccountsIndex.decode(prefs[ACCOUNTS_INDEX])
             val exists = index.accounts.any { it.tag == norm }
             val th = outcome.state.export?.townHallLevel
+            val acctSettings = AccountSettings.decode(prefs[settingsKey(norm)])
+            val resolvedTheme = TownHallThemes.resolve(
+                th,
+                outcome.state.export?.buildingVariants.orEmpty(),
+                acctSettings.townHallTheme,
+            )
             if (outcome is SyncLogic.Outcome.Synced || !exists) {
-                val baseAccounts = if (exists) index.accounts else index.accounts + AccountMeta(norm, null, th)
+                val baseAccounts = if (exists) index.accounts else index.accounts + AccountMeta(norm, null, th, resolvedTheme)
                 val updatedAccounts = if (th != null) {
-                    baseAccounts.map { if (it.tag == norm) it.copy(townHall = th) else it }
+                    baseAccounts.map { if (it.tag == norm) it.copy(townHall = th, townHallTheme = resolvedTheme) else it }
                 } else baseAccounts
                 val nextSelected = if (outcome is SyncLogic.Outcome.Synced || index.selectedTag == null) norm else index.selectedTag
                 prefs[ACCOUNTS_INDEX] = index.copy(accounts = updatedAccounts, selectedTag = nextSelected).encode()
@@ -258,25 +278,35 @@ class StateRepository(context: Context) {
             val current = AppState.decode(prefs[stateKey(norm)])
             val updated = transform(current)
             prefs[stateKey(norm)] = updated.encode()
-            // Remember the Town Hall level on the account list (shown as the account picture).
+            // Remember the Town Hall level and resolved theme on the account list (shown as the account picture).
             val th = updated.export?.townHallLevel
+            val acctSettings = AccountSettings.decode(prefs[settingsKey(norm)])
+            val resolvedTheme = TownHallThemes.resolve(
+                th,
+                updated.export?.buildingVariants.orEmpty(),
+                acctSettings.townHallTheme,
+            )
             val index = AccountsIndex.decode(prefs[ACCOUNTS_INDEX])
-            if (th != null && index.accounts.any { it.tag == norm && it.townHall != th }) {
+            if (th != null && index.accounts.any { it.tag == norm && (it.townHall != th || it.townHallTheme != resolvedTheme) }) {
                 prefs[ACCOUNTS_INDEX] = index.copy(
-                    accounts = index.accounts.map { if (it.tag == norm) it.copy(townHall = th) else it },
+                    accounts = index.accounts.map { if (it.tag == norm) it.copy(townHall = th, townHallTheme = resolvedTheme) else it },
                 ).encode()
             }
         }
     }
 
-    /** Fills in the Town Hall level (account picture) for accounts synced before it was saved. */
+    /** Fills in the Town Hall level and resolved theme (account picture) for accounts synced before they were saved. */
     suspend fun backfillTownHall() {
         store.edit { prefs ->
             ensureMigrated(prefs)
             val index = AccountsIndex.decode(prefs[ACCOUNTS_INDEX])
-            if (index.accounts.none { it.townHall == null }) return@edit
+            if (index.accounts.none { it.townHall == null || (it.townHall == 19 && it.townHallTheme == null) }) return@edit
             val filled = index.accounts.map { a ->
-                if (a.townHall != null) a else a.copy(townHall = AppState.decode(prefs[stateKey(a.tag)]).export?.townHallLevel)
+                val export = AppState.decode(prefs[stateKey(a.tag)]).export
+                val th = a.townHall ?: export?.townHallLevel
+                val acctTheme = AccountSettings.decode(prefs[settingsKey(a.tag)]).townHallTheme
+                val resolvedTheme = TownHallThemes.resolve(th, export?.buildingVariants.orEmpty(), acctTheme)
+                if (a.townHall == th && a.townHallTheme == resolvedTheme) a else a.copy(townHall = th, townHallTheme = resolvedTheme)
             }
             if (filled != index.accounts) prefs[ACCOUNTS_INDEX] = index.copy(accounts = filled).encode()
         }
@@ -295,8 +325,12 @@ class StateRepository(context: Context) {
             val current = AccountSettings.decode(prefs[settingsKey(norm)])
             val updated = transform(current)
             prefs[settingsKey(norm)] = updated.encode()
+            val export = AppState.decode(prefs[stateKey(norm)]).export
+            val resolvedTheme = TownHallThemes.resolve(export?.townHallLevel, export?.buildingVariants.orEmpty(), updated.townHallTheme)
             val index = AccountsIndex.decode(prefs[ACCOUNTS_INDEX])
-            val updatedAccounts = index.accounts.map { if (it.tag == norm) it.copy(name = updated.playerName) else it }
+            val updatedAccounts = index.accounts.map {
+                if (it.tag == norm) it.copy(name = updated.playerName, townHallTheme = resolvedTheme) else it
+            }
             prefs[ACCOUNTS_INDEX] = index.copy(accounts = updatedAccounts).encode()
         }
     }
@@ -517,6 +551,7 @@ class StateRepository(context: Context) {
                 widgetFollowsAppTheme = global.widgetFollowsAppTheme,
                 floatingTabBar = global.floatingTabBar,
                 ecoAnimations = global.ecoAnimations,
+                townHallTheme = acct.townHallTheme,
             )
             val next = transform(currentAppSet)
 
@@ -539,10 +574,15 @@ class StateRepository(context: Context) {
                 totalBuildersOverride = next.totalBuildersOverride,
                 boosts = next.boosts,
                 playerName = next.playerName,
+                townHallTheme = next.townHallTheme,
             )
             prefs[acctKey] = updatedAcct.encode()
             if (tag != null) {
-                val updatedAccounts = index.accounts.map { if (it.tag == tag) it.copy(name = next.playerName) else it }
+                val export = AppState.decode(prefs[stateKey(tag)]).export
+                val resolvedTheme = TownHallThemes.resolve(export?.townHallLevel, export?.buildingVariants.orEmpty(), next.townHallTheme)
+                val updatedAccounts = index.accounts.map {
+                    if (it.tag == tag) it.copy(name = next.playerName, townHallTheme = resolvedTheme) else it
+                }
                 prefs[ACCOUNTS_INDEX] = index.copy(accounts = updatedAccounts).encode()
             }
         }

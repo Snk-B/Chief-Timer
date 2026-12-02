@@ -1085,9 +1085,10 @@ class WidgetIcons private constructor(private val context: Context) {
         return hit
     }
 
-    private fun cachedTownHallKey(level: Int?): String? {
+    private fun cachedTownHallKey(level: Int?, theme: String? = null): String? {
         val top = (level ?: return null).coerceIn(1, 40)
         val files = townHallFiles ?: return null
+        if (top == 19 && theme in TH19_THEMES && "th_19_$theme.webp" in files) return "th_19_$theme"
         if ("th_$top.webp" in files) return "th_$top"
         if (top > 19) cachedBitmapKey("1000001")?.let { return it }
         for (l in (top - 1) downTo 1) {
@@ -1141,14 +1142,14 @@ class WidgetIcons private constructor(private val context: Context) {
     }
 
     /** Pure in-memory cache lookup for a Town Hall image; returns null on cache miss or cold index. */
-    fun cachedTownHall(level: Int?, sizePx: Int): Bitmap? {
-        val k = cachedTownHallKey(level) ?: return null
+    fun cachedTownHall(level: Int?, sizePx: Int, theme: String? = null): Bitmap? {
+        val k = cachedTownHallKey(level, theme) ?: return null
         return cache.get("$k@$sizePx")
     }
 
     /** Pure in-memory [ImageBitmap] lookup for Town Hall art. */
-    fun cachedTownHallImage(level: Int?, sizePx: Int): ImageBitmap? {
-        val k = cachedTownHallKey(level) ?: return null
+    fun cachedTownHallImage(level: Int?, sizePx: Int, theme: String? = null): ImageBitmap? {
+        val k = cachedTownHallKey(level, theme) ?: return null
         val key = "$k@$sizePx"
         return imageCache.get(key) ?: toCachedImage(key, cache.get(key))
     }
@@ -1249,18 +1250,22 @@ class WidgetIcons private constructor(private val context: Context) {
     }
 
     /** High-res 384 px Town Hall art for the app & account sheet (`assets/townhall/th_<level>.webp`), falling back safely. */
-    fun townHall(level: Int?, sizePx: Int): Bitmap? {
+    fun townHall(level: Int?, sizePx: Int, theme: String? = null): Bitmap? {
         val top = (level ?: return null).coerceIn(1, 40)
         val files = townHallNames()
-        fun decodeTownHallAsset(assetLevel: Int): Bitmap? {
-            val fname = "th_$assetLevel.webp"
+        fun decodeTownHallAsset(assetLevel: Int, assetTheme: String? = null): Bitmap? {
+            val base = if (assetLevel == 19 && assetTheme in TH19_THEMES) "th_19_$assetTheme" else "th_$assetLevel"
+            val fname = "$base.webp"
             if (fname !in files) return null
-            val key = "th_$assetLevel@$sizePx"
+            val key = "$base@$sizePx"
             cache.get(key)?.let { return it }
             val bytes = runCatching { context.assets.open("townhall/$fname").use { it.readBytes() } }.getOrNull() ?: return null
             val out = decodeScaledBytes(bytes, sizePx, square = false, upscaleToExact = false) ?: return null
             cache.put(key, out)
             return out
+        }
+        if (top == 19 && theme in TH19_THEMES) {
+            decodeTownHallAsset(19, theme)?.let { return it }
         }
         decodeTownHallAsset(top)?.let { return it }
         if (top > 19) bitmap("1000001", sizePx)?.let { return it }
@@ -1270,10 +1275,10 @@ class WidgetIcons private constructor(private val context: Context) {
         return null
     }
 
-    fun townHallImage(level: Int?, sizePx: Int): ImageBitmap? {
-        cachedTownHallImage(level, sizePx)?.let { return it }
-        val bmp = townHall(level, sizePx) ?: return null
-        val key = cachedTownHallKey(level)?.let { "$it@$sizePx" } ?: return bmp.asImageBitmap()
+    fun townHallImage(level: Int?, sizePx: Int, theme: String? = null): ImageBitmap? {
+        cachedTownHallImage(level, sizePx, theme)?.let { return it }
+        val bmp = townHall(level, sizePx, theme) ?: return null
+        val key = cachedTownHallKey(level, theme)?.let { "$it@$sizePx" } ?: return bmp.asImageBitmap()
         return toCachedImage(key, bmp)
     }
 
@@ -1286,6 +1291,7 @@ class WidgetIcons private constructor(private val context: Context) {
     }
 
     companion object {
+        val TH19_THEMES = setOf("archer", "barbarian", "wizard")
         private val LEVEL_NAME = Regex("^(\\d+)_\\d+\\.(?:webp|png)$")
         @Volatile private var instance: WidgetIcons? = null
 
