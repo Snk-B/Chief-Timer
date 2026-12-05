@@ -6,6 +6,18 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [4.1.4] - 2026-12-04
+
+### Added
+
+- **Adaptive Village Roadmap Sub-Tab (*Plan → Roadmap*):** Automatically recommends the best upgrade playstyle for your synced village (*Catch Up / Farm*, *Offense / War*, *Balanced*, or *Heavy Defenses*), lets you lock `0–3` builders on Heroes per account, schedules every builder lane in real finish order with immediate next + follow-up steps (Gold Pass & pinned queue aware), provides Apprentice migration guidance and Laboratory next-research picks, and generates dynamic Golden Rules (Hero allocation, Apprentice focus, Wall overflow, Books & Hammers breakeven, and CWL alerts).
+- **Helper Upgrade Impact Comparator:** Compares total remaining village/lab days across every level of Builder's Apprentice (`0–8`) and Lab Assistant (`0–12`), showing days saved vs. Lv. 0, marginal days gained per level, and official gem costs (`500`–`1000 💎`).
+
+### Fixed
+
+- **Merged Defenses Accounting (TH16–TH19):** Added `RoadToMaxCalc.effectiveHomeCount` across *Road to max*, *Bedtime*, and *Roadmap* so defenses consumed by merges (Ricochet Cannon, Multi-Archer Tower, Multi-Gear Tower, Super Wizard Tower, TH19 Firecracker Tower, and TH17+ Eagle Artillery) never appear as ghost Lv. 0→1 buildings.
+- **Exact 23h Helper Cycle in *Road to max* Forecast:** Updated `StrategyPlanner.roadForecast` to use the real 23h helper cycle (`-8h/23h` Apprentice, `-12h/23h` Lab Assistant).
+
 ## [4.1.3] - 2026-12-02
 
 ### Added

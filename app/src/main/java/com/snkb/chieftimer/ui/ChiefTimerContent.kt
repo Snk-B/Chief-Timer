@@ -165,6 +165,7 @@ private enum class Destination(@StringRes val labelRes: Int, @DrawableRes val ta
 private enum class Page(val dest: Destination, @StringRes val labelRes: Int?) {
     TIMERS(Destination.TIMERS, null),
     PLAN_ROAD(Destination.PLAN, R.string.plan_tab_road),
+    PLAN_ROADMAP(Destination.PLAN, R.string.plan_tab_roadmap),
     PLAN_BEDTIME(Destination.PLAN, R.string.plan_tab_bedtime),
     CLASH_EVENTS(Destination.CLASH, R.string.clash_tab_events),
     SETTINGS(Destination.SETTINGS, R.string.nav_settings),
@@ -436,6 +437,7 @@ fun ChiefTimerContent(
                                                     val roadModel = remember(buildModel) { buildModel(0L) }
                                                     PlanPage(state.export, roadModel, 0L, page = 0)
                                                 }
+                                                Page.PLAN_ROADMAP -> RoadmapPageHost(state, nowState, buildModel)
                                                 Page.PLAN_BEDTIME -> BedtimePageHost(state.export, nowState, buildModel)
                                                 Page.CLASH_EVENTS -> EventsPageHost(nowState)
                                                 Page.SETTINGS -> {
@@ -605,6 +607,18 @@ private fun TimersPageHost(
         appState = state,
         onPickTheme = onPickTheme,
     )
+}
+
+@Composable
+private fun RoadmapPageHost(
+    state: AppState,
+    nowState: State<Long>,
+    buildModel: (Long) -> WidgetModel,
+) {
+    val nowMinute by remember(nowState) { derivedStateOf { nowState.value / 60L } }
+    val ts = nowMinute * 60L
+    val model = remember(buildModel, nowMinute) { buildModel(ts) }
+    RoadmapPage(state.export, state, model, ts)
 }
 
 @Composable

@@ -125,7 +125,8 @@ object Bedtime {
             if (item.kind !in kinds) continue
             val maxLevel = item.steps.indexOfLast { it.townHall <= townHall } + 1
             if (maxLevel == 0) continue
-            val count = if (item.counts == null) 1 else item.counts.getOrElse(townHall) { item.counts.lastOrNull() ?: 0 }
+            val rawCount = if (item.counts == null) 1 else item.counts.getOrElse(townHall) { item.counts.lastOrNull() ?: 0 }
+            val count = if (builderBase) rawCount else RoadToMaxCalc.effectiveHomeCount(id, townHall, rawCount, export)
             if (count == 0) continue
             val owned = (export.ownedLevels[id] ?: emptyList()).sortedDescending().take(count).toMutableList()
             // Builder Base troops and heroes are unlocked by other buildings, so only the ones you own are levelled.

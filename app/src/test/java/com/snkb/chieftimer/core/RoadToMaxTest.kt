@@ -220,4 +220,35 @@ class RoadToMaxTest {
         assertEquals('c', with.items.single { it.id == 9 }.group)
         assertEquals(300L, with.builderWork.seconds)
     }
+
+    @Test fun mergedDefensesSubtractConsumedBaseBuildings() {
+        val e = export(
+            19,
+            mapOf(
+                1000085 to listOf(2, 2, 2), // 3 Ricochet Cannons -> 6 Cannons consumed
+                1000084 to listOf(3, 3, 3), // 3 Multi-Archer Towers -> 6 Archer Towers consumed
+                1000079 to listOf(2),       // 1 Multi-Gear Tower -> 1 Cannon + 1 Archer Tower consumed
+                1000102 to listOf(2, 2),    // 2 Super Wizard Towers -> 4 Wizard Towers consumed
+                1000009 to listOf(21, 21),  // 2 remaining regular Archer Towers
+                1000011 to listOf(17, 13),  // 2 remaining regular Wizard Towers
+            ),
+        )
+        assertEquals(0, RoadToMaxCalc.effectiveHomeCount(1000008, 19, 7, e))
+        assertEquals(2, RoadToMaxCalc.effectiveHomeCount(1000009, 19, 9, e))
+        assertEquals(2, RoadToMaxCalc.effectiveHomeCount(1000011, 19, 6, e))
+        assertEquals(2, RoadToMaxCalc.effectiveHomeCount(1000067, 19, 2, e))
+        assertEquals(0, RoadToMaxCalc.effectiveHomeCount(1000031, 19, 1, e))
+
+        val withFirecrackers = export(
+            19,
+            mapOf(
+                1000085 to listOf(2, 2, 2),
+                1000084 to listOf(3, 3, 3),
+                1000079 to listOf(2),
+                1000108 to listOf(1, 1), // 2 Firecracker Towers -> 2 Archer Towers + 2 Scattershots consumed
+            ),
+        )
+        assertEquals(0, RoadToMaxCalc.effectiveHomeCount(1000009, 19, 9, withFirecrackers))
+        assertEquals(0, RoadToMaxCalc.effectiveHomeCount(1000067, 19, 2, withFirecrackers))
+    }
 }

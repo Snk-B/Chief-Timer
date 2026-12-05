@@ -660,8 +660,8 @@ object StrategyPlanner {
         val n = builders.coerceAtLeast(1)
         val apprenticeLvl = export?.helper(GameIds.HELPER_BUILDERS_APPRENTICE)?.level?.coerceAtLeast(0) ?: 0
         val labHelperLvl = export?.helper(GameIds.HELPER_LAB_ASSISTANT)?.level?.coerceAtLeast(0) ?: 0
-        val builderRatio = (n * 24.0) / (n * 24.0 + apprenticeLvl)
-        val labRatio = 24.0 / (24.0 + labHelperLvl)
+        val builderRatio = (n * 23.0) / (n * 23.0 + apprenticeLvl)
+        val labRatio = 23.0 / (23.0 + labHelperLvl)
 
         val builderSec = (road.builderSeconds(n) * builderRatio).toLong().coerceAtLeast(0L)
         val labSec = (road.lab.seconds * labRatio).toLong().coerceAtLeast(0L)

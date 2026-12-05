@@ -338,6 +338,32 @@ object RoadToMaxCalc {
     /** The Workshop's machines: the laboratory item ids that are siege machines, not troops. */
     private val SIEGE_MACHINES = setOf(4000051, 4000052, 4000062, 4000075, 4000087, 4000091, 4000092, 4000135, 4000188)
 
+    /**
+     * Adjusts [rawCount] for Home Village buildings consumed by merged defenses (TH16–19)
+     * and the Eagle Artillery merged into Town Hall 17+.
+     *
+     * - Ricochet Cannon (1000085): consumes 2 × Cannon (1000008)
+     * - Multi-Archer Tower (1000084): consumes 2 × Archer Tower (1000009)
+     * - Multi-Gear Tower (1000079): consumes 1 × Cannon (1000008) + 1 × Archer Tower (1000009)
+     * - Super Wizard Tower (1000102): consumes 2 × Wizard Tower (1000011)
+     * - Firecracker Tower (1000108): consumes 1 × Archer Tower (1000009) + 1 × Scattershot (1000067)
+     * - Town Hall 17+: merges Eagle Artillery (1000031) into the Town Hall
+     */
+    internal fun effectiveHomeCount(id: Int, townHall: Int, rawCount: Int, export: VillageExport): Int {
+        if (rawCount <= 0) return 0
+        fun ownedCopies(buildingId: Int): Int = export.ownedLevels[buildingId]?.size ?: 0
+        val consumed = when (id) {
+            1000008 -> ownedCopies(1000085) * 2 + ownedCopies(1000079)
+            1000009 -> ownedCopies(1000084) * 2 + ownedCopies(1000079) + ownedCopies(1000108)
+            1000011 -> ownedCopies(1000102) * 2
+            1000067 -> ownedCopies(1000108)
+            1000031 -> if (townHall >= 17) 1 else 0
+            else -> 0
+        }
+        val adjusted = (rawCount - consumed).coerceAtLeast(0)
+        return maxOf(adjusted, ownedCopies(id).coerceAtMost(rawCount))
+    }
+
     /** Null when the export has no Town Hall, no owned items, or the bundled data is empty. */
     fun compute(data: MaxData, export: VillageExport): RoadToMax? {
         val townHall = export.townHallLevel?.coerceIn(1, data.maxTownHall.coerceAtLeast(1)) ?: return null
@@ -360,7 +386,8 @@ object RoadToMaxCalc {
             if (maxLevel == 0) continue
             // Crafting Station modules only count once the Crafting Station is in the village.
             if (item.kind == 'b' && item.category == 'c' && !export.ownedLevels.containsKey(CRAFTING_STATION)) continue
-            val count = if (item.counts == null) 1 else item.counts.getOrElse(townHall) { item.counts.lastOrNull() ?: 0 }
+            val rawCount = if (item.counts == null) 1 else item.counts.getOrElse(townHall) { item.counts.lastOrNull() ?: 0 }
+            val count = effectiveHomeCount(id, townHall, rawCount, export)
             if (count == 0) continue
             // The best copies first: if the export lists more than allowed, the extra low ones are ignored.
             // An upgrade in progress is not done yet: the copy keeps its current level and the whole next level stays to do.
