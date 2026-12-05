@@ -644,4 +644,15 @@
     <string name="roadmap_helper_current_badge">Текущий</string>
     <string name="roadmap_helper_free">Беспл.</string>
     <string name="roadmap_helper_cycle_rate">-%1$dч / 23ч</string>
+    <string name="roadmap_widget_name">План деревни</string>
+    <string name="roadmap_widget_description">Прокручиваемая очередь строителей и следующие улучшения для выбранного стиля.</string>
+    <string name="roadmap_widget_empty">Синхронизируйте деревню в Chief Timer, чтобы увидеть план.</string>
+    <string name="roadmap_widget_style_pill">%1$s · %2$d Гер.</string>
+    <string name="roadmap_widget_style_pill_one">%1$s · %2$d Гер.</string>
+    <string name="roadmap_widget_free_in">Через %1$s</string>
+    <string name="roadmap_widget_lab_prefix">Лаб</string>
+    <string name="roadmap_widget_sec_builders">ОЧЕРЕДЬ СТРОИТЕЛЕЙ</string>
+    <string name="roadmap_widget_sec_lab">ЛАБОРАТОРИЯ</string>
+    <string name="roadmap_widget_res_dark">ТЭ</string>
+    <string name="roadmap_widget_footer_cycle">Свободен: %1$s · Цикл: %2$s</string>
 </resources>

@@ -219,6 +219,31 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Scrollable Village Roadmap widget (widget/RoadmapWidget.kt) and its configuration screen. -->
+        <receiver
+            android:name=".widget.RoadmapWidgetReceiver"
+            android:exported="true"
+            android:label="@string/roadmap_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/roadmap_widget_info" />
+        </receiver>
+        <activity
+            android:name=".widget.RoadmapWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.ChiefTimer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".widget.RoadmapListService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <service
             android:name=".widget.WidgetListService"
             android:exported="false"

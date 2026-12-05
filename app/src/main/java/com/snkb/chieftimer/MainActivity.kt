@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(EXTRA_SELECT_TAG)?.let { tag ->
             lifecycleScope.launch { rootSelectTag(tag) }
         }
+        requestedOpenPage.value = intent?.getStringExtra(EXTRA_OPEN_PAGE)
         com.snkb.chieftimer.update.UpdateCheckJob.sync(this)
         if (savedInstanceState == null) {
             if (!com.snkb.chieftimer.update.Connectivity.isOnline(this)) {
@@ -100,7 +101,12 @@ class MainActivity : ComponentActivity() {
             ChiefTimerTheme(themeKey = rootSettings.effectiveAppTheme) {
                 var splash by rememberSaveable { mutableStateOf(playSplash) }
                 Box(Modifier.fillMaxSize()) {
-                    ChiefTimerApp(repo = rootRepo, externalBusy = externalSyncBusy.value)
+                    ChiefTimerApp(
+                        repo = rootRepo,
+                        externalBusy = externalSyncBusy.value,
+                        openPageRequest = requestedOpenPage.value,
+                        onOpenPageHandled = { requestedOpenPage.value = null },
+                    )
                     AnimatedVisibility(
                         visible = splash,
                         exit = fadeOut(tween(320)) + scaleOut(targetScale = 1.12f, animationSpec = tween(320)),
@@ -113,6 +119,7 @@ class MainActivity : ComponentActivity() {
     private var syncRequested = false
     private var syncRequestHandled = false
     private val externalSyncBusy = mutableStateOf(false)
+    private val requestedOpenPage = mutableStateOf<String?>(null)
 
     override fun onResume() {
         super.onResume()
@@ -128,6 +135,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         syncRequested = intent.getBooleanExtra(EXTRA_SYNC_NOW, false)
         intent.getStringExtra(EXTRA_SELECT_TAG)?.let { rootSelectTag(it) }
+        intent.getStringExtra(EXTRA_OPEN_PAGE)?.let { requestedOpenPage.value = it }
     }
 
     /** Android 10+ only lets the focused app read the clipboard, so the check waits for window focus. */
@@ -175,6 +183,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_SYNC_NOW = "sync_now"
         const val EXTRA_SELECT_TAG = "select_tag"
+        const val EXTRA_OPEN_PAGE = "open_page"
+        const val PAGE_ROADMAP = "roadmap"
     }
 }
 
@@ -189,6 +199,8 @@ private sealed interface LoadState {
 private fun ChiefTimerApp(
     repo: StateRepository = StateRepository(LocalContext.current),
     externalBusy: Boolean = false,
+    openPageRequest: String? = null,
+    onOpenPageHandled: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val dataVersion = com.snkb.chieftimer.data.MaxDataStore.version
@@ -353,6 +365,8 @@ private fun ChiefTimerApp(
                 onRenameAccount = { tag, name -> scope.launch { repo.renameAccount(tag, name) } },
                 onDeleteAccount = { tag -> scope.launch { repo.deleteAccount(tag); SyncRunner.refreshWidgets(context, "app") } },
                 snackbarHost = snackbar,
+                openPageRequest = openPageRequest,
+                onOpenPageHandled = onOpenPageHandled,
             )
         }
     }

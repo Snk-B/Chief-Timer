@@ -77,6 +77,7 @@ class ChiefWidgetReceiver : AppWidgetProvider() {
         const val ACTION_DISMISS_LIVE = "com.snkb.chieftimer.DISMISS_LIVE"
         const val ACTION_SWITCH_ACCOUNT = "com.snkb.chieftimer.SWITCH_ACCOUNT"
         const val ACTION_SWITCH_ROAD_ACCOUNT = "com.snkb.chieftimer.SWITCH_ROAD_ACCOUNT"
+        const val ACTION_SWITCH_ROADMAP_ACCOUNT = "com.snkb.chieftimer.SWITCH_ROADMAP_ACCOUNT"
         const val EXTRA_ACCOUNT_TAG = "accountTag"
         const val EXTRA_JOB_KEY = "jobKey"
         const val EXTRA_FINISH_AT = "finishAt"
@@ -106,6 +107,7 @@ class WidgetInternalReceiver : BroadcastReceiver() {
             }
             ChiefWidgetReceiver.ACTION_SWITCH_ACCOUNT -> WidgetReceiverDispatch.switchAccount(this, context, intent)
             ChiefWidgetReceiver.ACTION_SWITCH_ROAD_ACCOUNT -> WidgetReceiverDispatch.switchRoadAccount(this, context, intent)
+            ChiefWidgetReceiver.ACTION_SWITCH_ROADMAP_ACCOUNT -> WidgetReceiverDispatch.switchRoadmapAccount(this, context, intent)
             ChiefWidgetReceiver.ACTION_DISMISS_LIVE -> {
                 val tag = intent.getStringExtra(ChiefWidgetReceiver.EXTRA_ACCOUNT_TAG)
                 val key = intent.getStringExtra(ChiefWidgetReceiver.EXTRA_JOB_KEY)
@@ -178,6 +180,21 @@ internal object WidgetReceiverDispatch {
             if (nextTag != null) {
                 repo.log("road_widget", null, "Road widget #$widgetId switched to $nextTag")
                 RoadWidgetUpdater.updateAll(app, force = true)
+            }
+        }
+    }
+
+    /** Cycles one placed Roadmap widget to the next synced account and redraws it immediately. */
+    fun switchRoadmapAccount(receiver: BroadcastReceiver, context: Context, intent: Intent) {
+        val widgetId = intent.getIntExtra(ChiefWidgetReceiver.EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        runAsync(receiver) {
+            val app = context.applicationContext
+            val repo = StateRepository(app)
+            val nextTag = repo.cycleWidgetAccount(widgetId)
+            if (nextTag != null) {
+                repo.log("roadmap_widget", null, "Roadmap widget #$widgetId switched to $nextTag")
+                RoadmapWidgetUpdater.updateAll(app, force = true)
             }
         }
     }
@@ -355,13 +372,14 @@ object WidgetUpdater {
             val forceRoad = source in setOf("config", "theme", "language", "app", "settings", "icons")
             runCatching { WidgetPreviews.update(app, globalSettings.effectiveWidgetTheme, force = forceRoad) }
             val roadCount = RoadWidgetUpdater.updateAll(app, force = forceRoad)
+            val roadmapCount = runCatching { RoadmapWidgetUpdater.updateAll(app, force = forceRoad) }.getOrDefault(0)
             val overviewCount = runCatching { OverviewWidgetUpdater.updateAll(app) }.getOrDefault(0)
 
             val manager = AppWidgetManager.getInstance(app)
             val ids = widgetIds(app)
             if (ids.isEmpty()) {
                 WidgetAlarm.cancelRedraw(app)
-                return roadCount + overviewCount
+                return roadCount + roadmapCount + overviewCount
             }
 
             val renderer = WidgetRenderer(app)
@@ -403,7 +421,7 @@ object WidgetUpdater {
                 WidgetSchedule.nextUpdateMs(model, nowMs, settings.liveCountdown)?.let { nextUpdates.add(it) }
             }
             WidgetAlarm.scheduleRedraw(app, nextUpdates.minOrNull())
-            ids.size + roadCount + overviewCount
+            ids.size + roadCount + roadmapCount + overviewCount
         } catch (t: Throwable) {
             repo.log(source, false, "Widget refresh failed: ${t.javaClass.simpleName}: ${t.message}")
             -1

@@ -589,4 +589,15 @@
     <string name="roadmap_helper_current_badge">वर्तमान</string>
     <string name="roadmap_helper_free">मुफ़्त</string>
     <string name="roadmap_helper_cycle_rate">-%1$dh / 23h</string>
+    <string name="roadmap_widget_name">गाँव रोडमैप</string>
+    <string name="roadmap_widget_description">आपकी सक्रिय रोडमैप शैली के लिए स्क्रॉल करने योग्य बिल्डर कतार और अगले अपग्रेड।</string>
+    <string name="roadmap_widget_empty">रोडमैप देखने के लिए Chief Timer में गाँव सिंक करें।</string>
+    <string name="roadmap_widget_style_pill">%1$s · %2$d हीरो</string>
+    <string name="roadmap_widget_style_pill_one">%1$s · %2$d हीरो</string>
+    <string name="roadmap_widget_free_in">%1$s में खाली</string>
+    <string name="roadmap_widget_lab_prefix">लैब</string>
+    <string name="roadmap_widget_sec_builders">बिल्डर कतार</string>
+    <string name="roadmap_widget_sec_lab">प्रयोगशाला</string>
+    <string name="roadmap_widget_res_dark">डार्क</string>
+    <string name="roadmap_widget_footer_cycle">अगला खाली: %1$s · चक्र: %2$s</string>
 </resources>

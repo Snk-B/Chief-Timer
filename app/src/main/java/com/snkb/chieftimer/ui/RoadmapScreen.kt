@@ -70,6 +70,7 @@ import com.snkb.chieftimer.ui.theme.TavernGold
 import com.snkb.chieftimer.ui.theme.TavernGoldLight
 import com.snkb.chieftimer.ui.theme.TavernGreenLight
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -184,15 +185,26 @@ internal fun RoadmapPage(
         }
 
         item(key = "roadmap_style_card") {
+            val widgetScope = androidx.compose.runtime.rememberCoroutineScope()
             RoadmapStyleCard(
                 plan = plan,
                 onSelectStyle = { style ->
                     Haptics.tap(view)
-                    if (accountTag.isNotBlank()) RoadmapPrefs.setStyle(context, accountTag, style)
+                    if (accountTag.isNotBlank()) {
+                        RoadmapPrefs.setStyle(context, accountTag, style)
+                        widgetScope.launch {
+                            runCatching { com.snkb.chieftimer.widget.RoadmapWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                        }
+                    }
                 },
                 onSelectHeroSlots = { slots ->
                     Haptics.tap(view)
-                    if (accountTag.isNotBlank()) RoadmapPrefs.setHeroBuilders(context, accountTag, slots)
+                    if (accountTag.isNotBlank()) {
+                        RoadmapPrefs.setHeroBuilders(context, accountTag, slots)
+                        widgetScope.launch {
+                            runCatching { com.snkb.chieftimer.widget.RoadmapWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                        }
+                    }
                 },
             )
         }

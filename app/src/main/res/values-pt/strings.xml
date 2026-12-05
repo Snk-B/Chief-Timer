@@ -889,4 +889,15 @@
     <string name="roadmap_helper_current_badge">Atual</string>
     <string name="roadmap_helper_free">Grátis</string>
     <string name="roadmap_helper_cycle_rate">-%1$dh / 23h</string>
+    <string name="roadmap_widget_name">Roadmap da Vila</string>
+    <string name="roadmap_widget_description">Fila rolável dos construtores e próximas melhorias do seu estilo no Roadmap.</string>
+    <string name="roadmap_widget_empty">Sincronize uma vila no Chief Timer para ver o Roadmap.</string>
+    <string name="roadmap_widget_style_pill">%1$s · %2$d Heróis</string>
+    <string name="roadmap_widget_style_pill_one">%1$s · %2$d Herói</string>
+    <string name="roadmap_widget_free_in">Livre em %1$s</string>
+    <string name="roadmap_widget_lab_prefix">Lab</string>
+    <string name="roadmap_widget_sec_builders">FILA DE CONSTRUTORES</string>
+    <string name="roadmap_widget_sec_lab">LABORATÓRIO</string>
+    <string name="roadmap_widget_res_dark">Dark</string>
+    <string name="roadmap_widget_footer_cycle">1º livre: %1$s · Ciclo: %2$s</string>
 </resources>

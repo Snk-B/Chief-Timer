@@ -215,6 +215,8 @@ fun ChiefTimerContent(
     onRenameAccount: (String, String) -> Unit,
     onDeleteAccount: (String) -> Unit,
     snackbarHost: SnackbarHostState = remember { SnackbarHostState() },
+    openPageRequest: String? = null,
+    onOpenPageHandled: () -> Unit = {},
 ) {
     val setupContext = LocalContext.current
     var quickSetupDone by remember { mutableStateOf(QuickSetupPrefs.isDone(setupContext)) }
@@ -242,6 +244,12 @@ fun ChiefTimerContent(
     val tapScope = rememberCoroutineScope()
     val view = androidx.compose.ui.platform.LocalView.current
     val pager = rememberPagerState { Page.entries.size }
+    LaunchedEffect(openPageRequest) {
+        if (openPageRequest == com.snkb.chieftimer.MainActivity.PAGE_ROADMAP) {
+            pager.scrollToPage(Page.PLAN_ROADMAP.ordinal)
+            onOpenPageHandled()
+        }
+    }
     val pagerFade = remember { Animatable(1f) }
     var lastHapticPage by remember { mutableIntStateOf(pager.currentPage) }
     LaunchedEffect(pager.currentPage) {

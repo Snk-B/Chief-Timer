@@ -139,7 +139,7 @@ fun SupportScreen(state: AppState, buildModel: (Long) -> WidgetModel, log: SyncL
     LaunchedEffect(state, resumeTick) {
         withContext(Dispatchers.IO) {
             val count = runCatching {
-                WidgetUpdater.widgetIds(context).size + RoadWidgetUpdater.ids(context).size + OverviewWidgetUpdater.ids(context).size
+                WidgetUpdater.widgetIds(context).size + RoadWidgetUpdater.ids(context).size + com.snkb.chieftimer.widget.RoadmapWidgetUpdater.ids(context).size + OverviewWidgetUpdater.ids(context).size
             }.getOrDefault(-1)
             val sizes = runCatching { widgetSizeReport(context, state) }.getOrDefault("")
             val icons = runCatching { WidgetIcons.get(context).available.size }.getOrDefault(0)

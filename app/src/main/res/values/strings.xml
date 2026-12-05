@@ -887,4 +887,15 @@
     <string name="roadmap_helper_current_badge">Current</string>
     <string name="roadmap_helper_free">Free</string>
     <string name="roadmap_helper_cycle_rate">-%1$dh / 23h</string>
+    <string name="roadmap_widget_name">Village Roadmap</string>
+    <string name="roadmap_widget_description">Scrollable builder queue &amp; next upgrades for your active Roadmap style.</string>
+    <string name="roadmap_widget_empty">Sync a village in Chief Timer to see your Roadmap.</string>
+    <string name="roadmap_widget_style_pill">%1$s · %2$d Heroes</string>
+    <string name="roadmap_widget_style_pill_one">%1$s · %2$d Hero</string>
+    <string name="roadmap_widget_free_in">Free in %1$s</string>
+    <string name="roadmap_widget_lab_prefix">Lab</string>
+    <string name="roadmap_widget_sec_builders">BUILDER QUEUE</string>
+    <string name="roadmap_widget_sec_lab">LABORATORY</string>
+    <string name="roadmap_widget_res_dark">Dark</string>
+    <string name="roadmap_widget_footer_cycle">Next free: %1$s · Cycle: %2$s</string>
 </resources>

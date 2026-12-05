@@ -6,6 +6,12 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [4.1.5] - 2026-12-05
+
+### Added
+
+- **Scrollable Village Roadmap Home-Screen Widget (*RoadmapWidget*):** New 4×3 resizable scrollable home-screen widget (`RoadmapWidgetReceiver`, `RoadmapListService`, `RoadmapWidgetUpdater`, `RoadmapWidgetConfigActivity`) styled across all 4 widget themes (3D Tavern, Dark Tavern, Material You, Material AMOLED) with beveled card slots, golden icon frames, **Builder Queue** & **Laboratory** section headers, active playstyle + hero-slot badge, compact durations, color-coded resource costs, green highlights for idle builders/Lab, Apprentice migration (or cycle summary) footer, instant refresh when switching playstyle or hero count in-app, quick account switching on multi-account setups, and deep-link tap directly to *Plan → Roadmap*.
+
 ## [4.1.4] - 2026-12-04
 
 ### Added

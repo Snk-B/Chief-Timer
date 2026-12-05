@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:forceDarkAllowed="false"
+    android:paddingStart="1dp"
+    android:paddingTop="1.5dp"
+    android:paddingEnd="1dp"
+    android:paddingBottom="2.5dp"
+    tools:targetApi="29">
+
+    <FrameLayout
+        android:id="@+id/rm_row_root"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/row_slot_tavern"
+        android:minHeight="52dp"
+        android:padding="0dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="5dp">
+
+            <FrameLayout
+                android:id="@+id/rm_icon_slot"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/icon_slot_tavern">
+
+                <ImageView
+                    android:id="@+id/rm_icon"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:padding="2.5dp"
+                    android:scaleType="fitCenter" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/rm_slot"
+                        style="@style/WidgetText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:fontFamily="@font/lilita_one"
+                        android:shadowColor="#E6000000"
+                        android:shadowDy="1.5"
+                        android:shadowRadius="2"
+                        android:singleLine="true"
+                        android:textColor="#FFD863"
+                        android:textSize="11.5dp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/rm_title"
+                        style="@style/WidgetText.Name"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/lilita_one"
+                        android:shadowColor="#E6000000"
+                        android:shadowDy="1.5"
+                        android:shadowRadius="1.8"
+                        android:singleLine="true"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13dp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/rm_level"
+                        style="@style/WidgetText.Level"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
+                        android:fontFamily="@font/lilita_one"
+                        android:shadowColor="#CC000000"
+                        android:shadowDy="1"
+                        android:shadowRadius="1.5"
+                        android:singleLine="true"
+                        android:textColor="#FFE082"
+                        android:textSize="11.5dp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/rm_tag"
+                        style="@style/WidgetText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/pill_off_tavern"
+                        android:fontFamily="@font/lilita_one"
+                        android:paddingStart="6dp"
+                        android:paddingTop="1.5dp"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="1.5dp"
+                        android:shadowColor="#CC000000"
+                        android:shadowDy="1"
+                        android:shadowRadius="1.5"
+                        android:singleLine="true"
+                        android:textColor="#FFD863"
+                        android:textSize="9.5dp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/rm_sub"
+                        style="@style/WidgetText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:singleLine="true"
+                        android:textColor="#D8C9AE"
+                        android:textSize="10.5dp" />
+
+                    <TextView
+                        android:id="@+id/rm_cost"
+                        style="@style/WidgetText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:fontFamily="@font/lilita_one"
+                        android:shadowColor="#CC000000"
+                        android:shadowDy="1"
+                        android:shadowRadius="1.5"
+                        android:singleLine="true"
+                        android:textColor="#FFD863"
+                        android:textSize="10.5dp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>
