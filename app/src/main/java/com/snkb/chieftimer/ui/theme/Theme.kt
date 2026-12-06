@@ -25,6 +25,7 @@ enum class ChiefThemeMode(val key: String) {
     DARK("dark"),
     MATERIAL_YOU("material_you"),
     MATERIAL_AMOLED("black"),
+    LIQUID_GLASS("liquid_glass"),
     ;
 
     val isDark: Boolean get() = this != CLASH
@@ -34,6 +35,7 @@ enum class ChiefThemeMode(val key: String) {
             "dark" -> DARK
             "material_you" -> MATERIAL_YOU
             "black" -> MATERIAL_AMOLED
+            "liquid_glass" -> LIQUID_GLASS
             else -> CLASH
         }
     }
@@ -452,6 +454,72 @@ data class Chief3DPalette(
             outline = Color(0xFF6C5491),
         )
 
+        fun liquidGlass(tint: com.snkb.chieftimer.ui.GlassTint = com.snkb.chieftimer.ui.GlassTint.GOLD) = Chief3DPalette(
+            mode = ChiefThemeMode.LIQUID_GLASS,
+            useTextures = false,
+            isDark = true,
+            accent = tint.accent,
+            accentLight = tint.accentLight,
+            accentDark = tint.accentDark,
+            statusGreen = Color(0xFF6EF596),
+            bannerSubText = Color(0xFFD4D7DD),
+            screenBgTop = Color(0xFF000000),
+            screenBgMid = Color(0xFF050507),
+            screenBgBot = Color(0xFF000000),
+            headerBgTop = Color(0xFF0B0B0E),
+            headerBgMid = Color(0xFF08080A),
+            headerBgBot = Color(0xFF050507),
+            dockBgTop = Color(0x38121216),
+            dockBgBot = Color(0x2808080B),
+            navIndicatorTop = Color(0x45FFFFFF),
+            navIndicatorBot = Color(0x22FFFFFF),
+            bannerOuter = Color(0xFF050507),
+            bannerGroove = Color(0x26FFFFFF),
+            bannerTop = Color(0xFF18181E),
+            bannerMid = Color(0xFF121217),
+            bannerBot = Color(0xFF0E0E13),
+            cardTop = Color(0xFF15151A),
+            cardMid = Color(0xFF111115),
+            cardBot = Color(0xFF0D0D11),
+            cardBorder = Color(0x34FFFFFF),
+            cardHighlightTop = lerp(Color(0xFF17171C), tint.accent, 0.16f),
+            cardHighlightBot = lerp(Color(0xFF101014), tint.accentDark, 0.12f),
+            shieldOuter = Color(0xFF050507),
+            shieldRimTop = Color(0x45FFFFFF),
+            shieldRimBot = Color(0x18FFFFFF),
+            shieldGroove = Color(0xFF09090C),
+            shieldFaceTop = Color(0xFF18181E),
+            shieldFaceMid = Color(0xFF121217),
+            shieldFaceBot = Color(0xFF0E0E12),
+            iconSlotOuter = Color(0xFF050507),
+            iconSlotTop = Color(0xFF1C1C22),
+            iconSlotBot = Color(0xFF101014),
+            chipOuter = Color(0xFF060608),
+            chipRimTop = Color(0x40FFFFFF),
+            chipRimBot = Color(0x18FFFFFF),
+            chipFillTop = Color(0xFF1B1B22),
+            chipFillBot = Color(0xFF121217),
+            btnDisabled = listOf(Color(0xFF2B2B32), Color(0xFF1F1F25), Color(0xFF16161B), Color(0xFF0E0E12)),
+            btnGreen = listOf(Color(0xFF6EF596), Color(0xFF28B862), Color(0xFF146B38), Color(0xFF0A2E19)),
+            btnGold = listOf(tint.accentLight, tint.accent, tint.accentDark, lerp(tint.accentDark, Color.Black, 0.65f)),
+            btnStone = listOf(Color(0xFF26262E), Color(0xFF1B1B22), Color(0xFF131318), Color(0xFF0A0A0D)),
+            pillActiveTop = lerp(Color(0xFF222229), tint.accent, 0.42f),
+            pillActiveBot = lerp(Color(0xFF141419), tint.accentDark, 0.45f),
+            pillActiveBorder = tint.accentLight.copy(alpha = 0.80f),
+            pillActiveText = Color(0xFFFFFFFF),
+            pillIdleTop = Color(0xFF18181E),
+            pillIdleBot = Color(0xFF111116),
+            pillIdleBorder = Color(0x2EFFFFFF),
+            ribbonEdge = Color(0xFF1A1A22),
+            ribbonCenter = Color(0xFF262630),
+            ribbonText = Color(0xFFFFFFFF),
+            barTrackRim = Color(0x38FFFFFF),
+            barTrackBg = Color(0xFF070709),
+            barPrimary = Triple(Color(0xFF6EEA3E), Color(0xFF269619), Color(0xFFBDFCA0)),
+            barSecondary = Triple(Color(0xFFF670FF), Color(0xFF941EC8), Color(0xFFFFB5FF)),
+            barTertiary = Triple(Color(0xFFFFDF5E), Color(0xFFCC8514), Color(0xFFFFF3B0)),
+        )
+
         fun resolve(context: Context, mode: ChiefThemeMode): Chief3DPalette = when (mode) {
             ChiefThemeMode.CLASH -> clash()
             ChiefThemeMode.DARK -> dark()
@@ -463,6 +531,7 @@ data class Chief3DPalette(
                 val dyn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicDarkColorScheme(context) else FallbackAmethystDynamic
                 materialAmoled(dyn)
             }
+            ChiefThemeMode.LIQUID_GLASS -> liquidGlass(com.snkb.chieftimer.ui.GlassSetting.tint)
         }
     }
 }

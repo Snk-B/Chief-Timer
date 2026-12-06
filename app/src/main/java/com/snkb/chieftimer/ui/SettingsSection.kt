@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.RadioButton
 import com.snkb.chieftimer.locale.LanguageManager
 import com.snkb.chieftimer.sync.SyncRunner
+import com.snkb.chieftimer.ui.theme.ChiefThemeMode
 import com.snkb.chieftimer.widget.WidgetPreviews
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,15 +23,20 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -567,6 +573,49 @@ fun LazyListScope.personalizationSectionItems(
                                 }
                             },
                         )
+                        AnimatedVisibility(visible = settings.effectiveAppTheme == ChiefThemeMode.LIQUID_GLASS.key) {
+                            val tintCtx = LocalContext.current
+                            val tintView = androidx.compose.ui.platform.LocalView.current
+                            val activeTint = GlassSetting.tint
+                            val tintLabelRes = when (activeTint) {
+                                GlassTint.GOLD -> R.string.glass_tint_gold
+                                GlassTint.ICE -> R.string.glass_tint_ice
+                                GlassTint.BLUE -> R.string.glass_tint_blue
+                                GlassTint.EMERALD -> R.string.glass_tint_emerald
+                                GlassTint.AMETHYST -> R.string.glass_tint_amethyst
+                                GlassTint.CORAL -> R.string.glass_tint_coral
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "${stringResource(R.string.glass_tint_title)}: ${stringResource(tintLabelRes)}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    GlassTint.entries.forEach { t ->
+                                        val isSel = t == activeTint
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .background(t.accent, CircleShape)
+                                                .border(
+                                                    width = if (isSel) 2.5.dp else 1.dp,
+                                                    color = if (isSel) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.28f),
+                                                    shape = CircleShape,
+                                                )
+                                                .clickable {
+                                                    Haptics.tap(tintView)
+                                                    GlassSetting.setTint(tintCtx, t)
+                                                },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Text(
                             stringResource(R.string.personalization_app_look_desc),
                             style = MaterialTheme.typography.bodyMedium,

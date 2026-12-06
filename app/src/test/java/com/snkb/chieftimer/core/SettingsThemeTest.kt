@@ -1,5 +1,7 @@
 package com.snkb.chieftimer.core
 
+import com.snkb.chieftimer.ui.GlassTint
+import com.snkb.chieftimer.ui.theme.ChiefThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -55,5 +57,26 @@ class SettingsThemeTest {
         assertFalse(decoded.floatingTabBar)
         val settings = AppSettings.decode(AppSettings(floatingTabBar = false).encode())
         assertFalse(settings.floatingTabBar)
+    }
+
+    @Test
+    fun liquidGlassThemeResolvesAndRoundTrips() {
+        assertEquals(ChiefThemeMode.LIQUID_GLASS, ChiefThemeMode.fromKey("liquid_glass"))
+        val linked = GlobalSettings(appTheme = "liquid_glass", widgetFollowsAppTheme = true)
+        assertEquals("liquid_glass", linked.effectiveAppTheme)
+        assertEquals("liquid_glass", linked.effectiveWidgetTheme)
+
+        val unlinked = GlobalSettings.decode(
+            GlobalSettings(appTheme = "liquid_glass", widgetTheme = "clash", widgetFollowsAppTheme = false).encode(),
+        )
+        assertFalse(unlinked.widgetFollowsAppTheme)
+        assertEquals("liquid_glass", unlinked.effectiveAppTheme)
+        assertEquals("clash", unlinked.effectiveWidgetTheme)
+
+        GlassTint.entries.forEach { tint ->
+            assertEquals(tint, GlassTint.fromKey(tint.key))
+        }
+        assertEquals(GlassTint.GOLD, GlassTint.fromKey("unknown"))
+        assertEquals(GlassTint.GOLD, GlassTint.fromKey(null))
     }
 }

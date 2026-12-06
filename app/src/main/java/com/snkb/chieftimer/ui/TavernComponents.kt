@@ -343,6 +343,44 @@ fun TavernWoodBanner(
             .shadow(8.dp, shape)
             .clip(shape)
             .drawWithCache {
+                if (pal.mode == ChiefThemeMode.LIQUID_GLASS) {
+                    val r = 16.dp.toPx()
+                    val strokeW = 1.dp.toPx()
+                    val half = strokeW * 0.5f
+                    val corner = CornerRadius((r - half).coerceAtLeast(2f), (r - half).coerceAtLeast(2f))
+                    val fillBrush = Brush.verticalGradient(
+                        listOf(Color(0xFF17171D), Color(0xFF111116), Color(0xFF0D0D11)),
+                    )
+                    val topSheen = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.06f), Color.Transparent),
+                        startY = 0f,
+                        endY = size.height * 0.38f,
+                    )
+                    val botCaustic = Brush.verticalGradient(
+                        listOf(Color.Transparent, accent.copy(alpha = 0.08f)),
+                        startY = size.height * 0.65f,
+                        endY = size.height,
+                    )
+                    val rimBrush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.White.copy(alpha = 0.36f),
+                            0.45f to Color(0x16FFFFFF),
+                            1.0f to accent.copy(alpha = 0.34f),
+                        ),
+                    )
+                    return@drawWithCache onDrawBehind {
+                        drawRect(fillBrush)
+                        drawRect(topSheen)
+                        drawRect(botCaustic)
+                        drawRoundRect(
+                            brush = rimBrush,
+                            topLeft = Offset(half, half),
+                            size = Size(size.width - strokeW, size.height - strokeW),
+                            cornerRadius = corner,
+                            style = Stroke(width = strokeW),
+                        )
+                    }
+                }
                 val r = 16.dp.toPx()
                 val gPad = 1.5.dp.toPx()
                 val iPad = 4.5.dp.toPx()
@@ -394,6 +432,71 @@ internal fun CacheDrawScope.cacheChiseledStoneSurface(
     highlighted: Boolean = false,
     part: StoneCardPart = StoneCardPart.FULL,
 ): DrawResult {
+    if (pal.mode == ChiefThemeMode.LIQUID_GLASS) {
+        val w = size.width
+        val h = size.height
+        val r = 14.dp.toPx()
+        val strokeW = (if (highlighted) 1.25.dp else 0.9.dp).toPx()
+        val half = strokeW * 0.5f
+        val ir = (r - half).coerceAtLeast(2f)
+        val faceColors = if (highlighted) {
+            listOf(pal.cardHighlightTop, pal.cardHighlightBot, pal.cardBot)
+        } else {
+            listOf(Color(0xFF15151A), Color(0xFF111115), Color(0xFF0D0D11))
+        }
+        val faceBrush = if (part == StoneCardPart.MIDDLE) null else Brush.verticalGradient(faceColors)
+        val midColor = faceColors[1]
+        val sheenH = h * (if (part == StoneCardPart.FULL) 0.30f else 0.55f)
+        val sheenBrush = if (part == StoneCardPart.FULL || part == StoneCardPart.TOP) {
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.045f), Color.Transparent), 0f, sheenH)
+        } else null
+        val rimBrush = Brush.linearGradient(
+            colorStops = if (highlighted) {
+                arrayOf(0.0f to pal.accentLight.copy(alpha = 0.72f), 0.5f to pal.accent.copy(alpha = 0.40f), 1.0f to pal.accentLight.copy(alpha = 0.55f))
+            } else {
+                arrayOf(0.0f to Color.White.copy(alpha = 0.28f), 0.5f to Color(0x10FFFFFF), 1.0f to Color(0x20FFFFFF))
+            },
+        )
+        val rimStroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val edgePath = when (part) {
+            StoneCardPart.FULL -> null
+            StoneCardPart.TOP -> Path().apply {
+                moveTo(half, h)
+                lineTo(half, half + ir)
+                arcTo(Rect(half, half, half + ir * 2, half + ir * 2), 180f, 90f, false)
+                lineTo(w - half - ir, half)
+                arcTo(Rect(w - half - ir * 2, half, w - half, half + ir * 2), 270f, 90f, false)
+                lineTo(w - half, h)
+            }
+            StoneCardPart.BOTTOM -> Path().apply {
+                moveTo(half, 0f)
+                lineTo(half, h - half - ir)
+                arcTo(Rect(half, h - half - ir * 2, half + ir * 2, h - half), 180f, -90f, false)
+                lineTo(w - half - ir, h - half)
+                arcTo(Rect(w - half - ir * 2, h - half - ir * 2, w - half, h - half), 90f, -90f, false)
+                lineTo(w - half, 0f)
+            }
+            StoneCardPart.MIDDLE -> Path().apply {
+                moveTo(half, 0f); lineTo(half, h)
+                moveTo(w - half, 0f); lineTo(w - half, h)
+            }
+        }
+        return onDrawBehind {
+            if (faceBrush != null) drawRect(faceBrush) else drawRect(midColor)
+            if (sheenBrush != null) drawRect(sheenBrush, size = Size(w, sheenH))
+            if (part == StoneCardPart.FULL) {
+                drawRoundRect(
+                    brush = rimBrush,
+                    topLeft = Offset(half, half),
+                    size = Size(w - strokeW, h - strokeW),
+                    cornerRadius = CornerRadius(ir, ir),
+                    style = rimStroke,
+                )
+            } else if (edgePath != null) {
+                drawPath(edgePath, brush = rimBrush, style = rimStroke)
+            }
+        }
+    }
     val isClash = pal.mode == ChiefThemeMode.CLASH
     val isDark = pal.mode == ChiefThemeMode.DARK
     val isAmoled = pal.mode == ChiefThemeMode.MATERIAL_AMOLED
@@ -636,6 +739,77 @@ internal fun DrawScope.drawChiseledStoneSurface(
     highlighted: Boolean = false,
     part: StoneCardPart = StoneCardPart.FULL,
 ) {
+    if (pal.mode == ChiefThemeMode.LIQUID_GLASS) {
+        val w = size.width
+        val h = size.height
+        val r = 14.dp.toPx()
+        val strokeW = (if (highlighted) 1.25.dp else 0.9.dp).toPx()
+        val half = strokeW * 0.5f
+        val ir = (r - half).coerceAtLeast(2f)
+        val faceColors = if (highlighted) {
+            listOf(pal.cardHighlightTop, pal.cardHighlightBot, pal.cardBot)
+        } else {
+            listOf(Color(0xFF15151A), Color(0xFF111115), Color(0xFF0D0D11))
+        }
+        if (part == StoneCardPart.MIDDLE) drawRect(faceColors[1]) else drawRect(Brush.verticalGradient(faceColors))
+        if (part == StoneCardPart.FULL || part == StoneCardPart.TOP) {
+            val sheenH = h * (if (part == StoneCardPart.FULL) 0.30f else 0.55f)
+            drawRect(
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.045f), Color.Transparent), 0f, sheenH),
+                size = Size(w, sheenH),
+            )
+        }
+        val rimBrush = Brush.linearGradient(
+            colorStops = if (highlighted) {
+                arrayOf(0.0f to pal.accentLight.copy(alpha = 0.72f), 0.5f to pal.accent.copy(alpha = 0.40f), 1.0f to pal.accentLight.copy(alpha = 0.55f))
+            } else {
+                arrayOf(0.0f to Color.White.copy(alpha = 0.28f), 0.5f to Color(0x10FFFFFF), 1.0f to Color(0x20FFFFFF))
+            },
+        )
+        val rimStroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (part) {
+            StoneCardPart.FULL -> drawRoundRect(
+                brush = rimBrush,
+                topLeft = Offset(half, half),
+                size = Size(w - strokeW, h - strokeW),
+                cornerRadius = CornerRadius(ir, ir),
+                style = rimStroke,
+            )
+            StoneCardPart.TOP -> drawPath(
+                Path().apply {
+                    moveTo(half, h)
+                    lineTo(half, half + ir)
+                    arcTo(Rect(half, half, half + ir * 2, half + ir * 2), 180f, 90f, false)
+                    lineTo(w - half - ir, half)
+                    arcTo(Rect(w - half - ir * 2, half, w - half, half + ir * 2), 270f, 90f, false)
+                    lineTo(w - half, h)
+                },
+                brush = rimBrush,
+                style = rimStroke,
+            )
+            StoneCardPart.BOTTOM -> drawPath(
+                Path().apply {
+                    moveTo(half, 0f)
+                    lineTo(half, h - half - ir)
+                    arcTo(Rect(half, h - half - ir * 2, half + ir * 2, h - half), 180f, -90f, false)
+                    lineTo(w - half - ir, h - half)
+                    arcTo(Rect(w - half - ir * 2, h - half - ir * 2, w - half, h - half), 90f, -90f, false)
+                    lineTo(w - half, 0f)
+                },
+                brush = rimBrush,
+                style = rimStroke,
+            )
+            StoneCardPart.MIDDLE -> drawPath(
+                Path().apply {
+                    moveTo(half, 0f); lineTo(half, h)
+                    moveTo(w - half, 0f); lineTo(w - half, h)
+                },
+                brush = rimBrush,
+                style = rimStroke,
+            )
+        }
+        return
+    }
     val isClash = pal.mode == ChiefThemeMode.CLASH
     val isDark = pal.mode == ChiefThemeMode.DARK
     val isAmoled = pal.mode == ChiefThemeMode.MATERIAL_AMOLED
@@ -1315,6 +1489,9 @@ fun ThemeSelectorGrid(
         listOf(
             ChiefThemeMode.MATERIAL_YOU.key to R.string.widget_theme_material_you,
             ChiefThemeMode.MATERIAL_AMOLED.key to R.string.widget_theme_black,
+        ),
+        listOf(
+            ChiefThemeMode.LIQUID_GLASS.key to R.string.widget_theme_liquid_glass,
         ),
     )
     Column(

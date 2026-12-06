@@ -275,6 +275,14 @@
     <string name="potions_helpers_title">पोशन और हेल्पर</string>
     <string name="potions_none">कोई सक्रिय बूस्ट नहीं</string>
     <string name="widget_theme_black">Material डार्क</string>
+    <string name="widget_theme_liquid_glass">Liquid Glass</string>
+    <string name="glass_tint_title">एक्सेंट रंग</string>
+    <string name="glass_tint_gold">गोल्ड</string>
+    <string name="glass_tint_ice">सिल्वर</string>
+    <string name="glass_tint_blue">नीला</string>
+    <string name="glass_tint_emerald">पन्ना</string>
+    <string name="glass_tint_amethyst">एमेथिस्ट</string>
+    <string name="glass_tint_coral">कोरल</string>
     <string name="open_game_short">गेम खोलें</string>
     <string name="settings_idle_alert">बिल्डर या लैब के अभी भी खाली होने पर याद दिलाएं</string>
     <string name="settings_idle_alert_desc">जब कोई बिल्डर या लैब आपके अंतिम सिंक से %1$d घंटे से खाली बैठा हो तो अनुस्मारक भेजता है। अपग्रेड शुरू करके सिंक करने से यह हट जाता है। फिनिश अलर्ट चालू होना जरूरी है।</string>

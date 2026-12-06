@@ -36,9 +36,9 @@ class ScrollBlurTest {
 
     @Test
     fun glassSettingBlurAndTintStayInBounds() {
-        assertEquals(3f, GlassSetting.blurDp(GlassSetting.LOW), 0.0001f)
-        assertEquals(6f, GlassSetting.blurDp(GlassSetting.MEDIUM), 0.0001f)
-        assertEquals(11f, GlassSetting.blurDp(GlassSetting.HIGH), 0.0001f)
+        assertEquals(1.2f, GlassSetting.blurDp(GlassSetting.LOW), 0.0001f)
+        assertEquals(2.2f, GlassSetting.blurDp(GlassSetting.MEDIUM), 0.0001f)
+        assertEquals(3.8f, GlassSetting.blurDp(GlassSetting.HIGH), 0.0001f)
         assertTrue(GlassSetting.tintAlpha(GlassSetting.LOW) < 0.15f && GlassSetting.tintAlpha(GlassSetting.HIGH) < 0.2f)
         assertTrue(GlassSetting.refractDp(GlassSetting.HIGH) > GlassSetting.refractDp(GlassSetting.LOW))
         assertTrue(GlassSetting.vibrancy(GlassSetting.HIGH) > 1f)

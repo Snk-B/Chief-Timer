@@ -283,6 +283,14 @@
     <string name="potions_helpers_title">Potions &amp; helpers</string>
     <string name="potions_none">No active boosts</string>
     <string name="widget_theme_black">Material AMOLED</string>
+    <string name="widget_theme_liquid_glass">Liquid Glass</string>
+    <string name="glass_tint_title">Glass accent tint</string>
+    <string name="glass_tint_gold">Gold</string>
+    <string name="glass_tint_ice">Silver</string>
+    <string name="glass_tint_blue">Blue</string>
+    <string name="glass_tint_emerald">Emerald</string>
+    <string name="glass_tint_amethyst">Amethyst</string>
+    <string name="glass_tint_coral">Coral</string>
     <string name="open_game_short">Open game</string>
     <string name="settings_idle_alert">Remind me when a builder or the lab is still free</string>
     <string name="settings_idle_alert_desc">Sends a reminder when a builder or the lab has sat free for %1$d h since your last sync. Starting an upgrade and syncing clears it. Needs finish alerts to be on.</string>

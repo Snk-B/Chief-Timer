@@ -285,6 +285,14 @@
     <string name="potions_helpers_title">Poções e ajudantes</string>
     <string name="potions_none">Sem impulsos ativos</string>
     <string name="widget_theme_black">Material AMOLED</string>
+    <string name="widget_theme_liquid_glass">Liquid Glass</string>
+    <string name="glass_tint_title">Tonalidade de destaque</string>
+    <string name="glass_tint_gold">Ouro</string>
+    <string name="glass_tint_ice">Prata</string>
+    <string name="glass_tint_blue">Azul</string>
+    <string name="glass_tint_emerald">Esmeralda</string>
+    <string name="glass_tint_amethyst">Ametista</string>
+    <string name="glass_tint_coral">Coral</string>
     <string name="open_game_short">Abrir jogo</string>
     <string name="settings_idle_alert">Lembrar-me quando um construtor ou laboratório continuar livre</string>
     <string name="settings_idle_alert_desc">Envia um lembrete quando um construtor ou laboratório estiver livre há %1$d h desde a última sincronização.</string>

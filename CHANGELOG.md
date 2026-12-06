@@ -6,6 +6,16 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [4.1.7] - 2026-12-06
+
+### Added
+
+- **Official Liquid Glass Theme (App & All 4 Widgets):** New 5th theme (`ChiefThemeMode.LIQUID_GLASS`) following iOS 26 Dark HIG — deep OLED dark content surfaces with razor-thin specular rims, automatic crystal-clear floating Liquid Glass bottom bar, **6 live accent tints** (*Gold*, *Silver*, *Blue*, *Emerald*, *Amethyst*, *Coral*) in *Settings → Personalization*, and unified smoked crystal glass styling (continuous seamless header + classic vivid progress bars) across all 4 home-screen widgets (*Chief Timer*, *Road to max*, *Villages Overview*, and *Village Roadmap*).
+
+### Improved
+
+- **Optical AGSL Liquid Glass Shaders (`GlassBar.kt`):** Upgraded capsule and droplet AGSL shaders with analytical rounded-capsule normals (faster & smoother curved corners), deeper convex lens refraction + subtle interior magnification, physical Snell-style RGB chromatic dispersion (`1.12 / 1.00 / 0.88`), dual-direction Fresnel rim highlights + lower internal caustic, diagonal sweeping sheen on tab switches (0 FPS at rest), crystal-clear low-blur transparency (`1.2–3.8 dp`) with real app background capture inside `glassSource`.
+
 ## [4.1.6] - 2026-12-06
 
 ### Improved

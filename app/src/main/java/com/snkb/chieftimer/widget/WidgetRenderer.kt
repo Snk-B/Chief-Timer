@@ -115,6 +115,37 @@ class WidgetRenderer(private val context: Context) {
 
     /** Taverna Clash, Taverna Escura, Material You (3D Dynamic), or Material AMOLED (#000000 3D Dynamic). */
     internal fun palette(theme: String): Palette {
+        if (theme == "liquid_glass") {
+            return Palette(
+                panel = R.drawable.widget_panel_liquid_glass,
+                headerBg = R.drawable.widget_header_liquid_glass,
+                rowSlot = R.drawable.row_slot_liquid_glass,
+                rowDone = R.drawable.row_done_liquid_glass,
+                pillOn = R.drawable.pill_on_liquid_glass,
+                pillOff = R.drawable.pill_off_liquid_glass,
+                iconSlot = R.drawable.icon_slot_liquid_glass,
+                syncButton = R.drawable.btn_sync_liquid_glass,
+                plusButton = R.drawable.btn_plus_liquid_glass,
+                helperButton = R.drawable.btn_helper_liquid_glass,
+                text = 0xFFFFFFFF.toInt(),
+                sub = 0xFFE6E8EC.toInt(),
+                gold = 0xFFFFE082.toInt(),
+                goblin = 0xFF72EE42.toInt(),
+                idle = 0xFFFFFFFF.toInt(),
+                error = 0xFFFF7A7A.toInt(),
+                syncText = 0xFFFFFFFF.toInt(),
+                isMaterial = false,
+                pillTextOn = 0xFF111215.toInt(),
+                ringRim = 0x45FFFFFF.toInt(),
+                ringBg = 0x66000000.toInt(),
+                ringPrimaryTop = 0xFF74F043.toInt(),
+                ringPrimaryBot = 0xFF259918.toInt(),
+                ringSecondaryTop = 0xFFFA78FF.toInt(),
+                ringSecondaryBot = 0xFF8E1DC4.toInt(),
+                ringTertiaryTop = 0xFFFFE47A.toInt(),
+                ringTertiaryBot = 0xFFC98314.toInt(),
+            )
+        }
         if (theme == "material_you" || theme == "black") {
             val isAmoled = theme == "black"
             val api31 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

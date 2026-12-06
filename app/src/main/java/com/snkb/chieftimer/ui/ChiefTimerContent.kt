@@ -12,6 +12,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -331,10 +332,10 @@ fun ChiefTimerContent(
     val hasSubTabs by remember { derivedStateOf { subPages.size > 1 } }
 
     ProvideAppHaptics {
-    BoxWithConstraints(Modifier.fillMaxSize().background(bgBrush)) {
+    BoxWithConstraints(Modifier.fillMaxSize().liquidGlassAmbientBackground(pal, bgBrush)) {
         val wide = maxWidth >= 600.dp
         val floating = floatingOn && !wide
-        val glassActive = floating && GlassSetting.supported && GlassSetting.enabled
+        val glassActive = floating && GlassSetting.supported && (GlassSetting.enabled || pal.mode == ChiefThemeMode.LIQUID_GLASS)
         val glassSourceLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
         val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val barReserve = when {
@@ -345,7 +346,7 @@ fun ChiefTimerContent(
         }
 
         Scaffold(
-            modifier = Modifier.glassSource(glassSourceLayer, glassActive),
+            modifier = Modifier.glassSource(glassSourceLayer, glassActive).liquidGlassAmbientBackground(pal, bgBrush),
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -655,6 +656,25 @@ private fun rememberChromeBgBrush(pal: Chief3DPalette, fallbackColors: () -> Lis
         else -> remember(pal) { Brush.verticalGradient(fallbackColors()) }
     }
 
+private fun Modifier.liquidGlassAmbientBackground(pal: Chief3DPalette, bgBrush: Brush): Modifier =
+    if (pal.mode != ChiefThemeMode.LIQUID_GLASS) {
+        background(bgBrush)
+    } else {
+        drawWithCache {
+            val w = size.width
+            val h = size.height
+            val bloom1 = Brush.radialGradient(
+                colors = listOf(pal.accent.copy(alpha = 0.065f), Color.Transparent),
+                center = Offset(w * 0.50f, h * 0.08f),
+                radius = w * 0.95f,
+            )
+            onDrawBehind {
+                drawRect(bgBrush)
+                drawRect(bloom1)
+            }
+        }
+    }
+
 @Composable
 private fun TavernTopHeaderBar(
     destination: Destination,
@@ -698,6 +718,7 @@ private fun TavernTopHeaderBar(
                     when (pal.mode) {
                         ChiefThemeMode.CLASH -> listOf(Color(0x22FFE29E), Color.Transparent, Color(0x3A120802))
                         ChiefThemeMode.DARK -> listOf(Color(0x168BA0C4), Color.Transparent, Color(0x3E05070B))
+                        ChiefThemeMode.LIQUID_GLASS -> listOf(Color(0x0EFFFFFF), Color.Transparent, Color(0x0AFFFFFF))
                         else -> listOf(topGlow, Color.Transparent, Color(0x66020306))
                     },
                 )
@@ -1439,6 +1460,18 @@ private fun TavernBottomNavBar(
             animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
             label = "jellyStretch",
         )
+        val sheenAnim = remember { Animatable(0f) }
+        var lastSheenDest by remember { mutableStateOf(current) }
+        LaunchedEffect(current, reduced) {
+            if (!reduced && current != lastSheenDest) {
+                lastSheenDest = current
+                sheenAnim.snapTo(0f)
+                sheenAnim.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+                sheenAnim.snapTo(0f)
+            } else {
+                lastSheenDest = current
+            }
+        }
 
         val stageSnapshotLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
         val dropletLensLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
@@ -1502,6 +1535,8 @@ private fun TavernBottomNavBar(
                                 stageOrigin.x + capsulePadHPx + barDragShiftPx,
                                 stageOrigin.y + capsulePadVPx,
                             ),
+                            accentColor = accentLight,
+                            sheen = sheenAnim.value,
                         )
                         .border(liquidGlassRim(barPop), pillShape),
                 ) {
@@ -1699,10 +1734,10 @@ private fun TavernBottomNavBar(
                         .size(with(density) { dropW.toDp() }, with(density) { dropH.toDp() })
                         .graphicsLayer { alpha = (dropletEnergy * 10f).coerceIn(0f, 1f) }
                         .shadow(
-                            elevation = (4f + 12f * dropletEnergy).dp,
+                            elevation = (5f + 14f * dropletEnergy).dp,
                             shape = CircleShape,
                             ambientColor = Color.Black.copy(alpha = 0.45f),
-                            spotColor = Color.Black.copy(alpha = 0.45f),
+                            spotColor = accentLight.copy(alpha = 0.28f),
                         )
                         .clip(CircleShape)
                         .liquidDropletLens(
@@ -1713,6 +1748,7 @@ private fun TavernBottomNavBar(
                             level = GlassSetting.strength,
                             lensLayer = dropletLensLayer,
                             accentColor = accentLight,
+                            sheen = sheenAnim.value,
                         )
                         .border(dropletRim(dropletEnergy), CircleShape),
                 )

@@ -40,6 +40,25 @@ import androidx.compose.ui.unit.dp
  *  - Android 12 (API 31–32): graceful hardware frosted blur + crystalline tint + specular rim.
  *  - Off by default for zero GPU overhead unless enabled in Settings > Personalization.
  */
+enum class GlassTint(
+    val key: String,
+    val accent: Color,
+    val accentLight: Color,
+    val accentDark: Color,
+) {
+    GOLD("gold", Color(0xFFF5C451), Color(0xFFFFE89E), Color(0xFF9E7014)),
+    ICE("ice", Color(0xFFE5E7EB), Color(0xFFFFFFFF), Color(0xFF6B7280)),
+    BLUE("blue", Color(0xFF38BDF8), Color(0xFFBAE6FD), Color(0xFF0369A1)),
+    EMERALD("emerald", Color(0xFF34D399), Color(0xFFA7F3D0), Color(0xFF047857)),
+    AMETHYST("amethyst", Color(0xFFC084FC), Color(0xFFE9D5FF), Color(0xFF7E22CE)),
+    CORAL("coral", Color(0xFFFB7185), Color(0xFFFECDD3), Color(0xFFBE123C)),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): GlassTint = entries.firstOrNull { it.key == key } ?: GOLD
+    }
+}
+
 object GlassSetting {
     const val LOW = 0
     const val MEDIUM = 1
@@ -53,11 +72,14 @@ object GlassSetting {
         private set
     var strength by mutableIntStateOf(MEDIUM)
         private set
+    var tint by mutableStateOf(GlassTint.GOLD)
+        private set
 
     fun init(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         enabled = p.getBoolean("on", false)
         strength = p.getInt("strength", MEDIUM).coerceIn(LOW, HIGH)
+        tint = GlassTint.fromKey(p.getString("tint", null))
     }
 
     fun setEnabled(context: Context, on: Boolean) {
@@ -70,23 +92,28 @@ object GlassSetting {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("strength", strength).apply()
     }
 
-    /** Crystal-clear optical blur radius in dp: crisp enough for refracted cards/text to stay readable. */
-    internal fun blurDp(level: Int): Float = floatArrayOf(3f, 6f, 11f)[level.coerceIn(LOW, HIGH)]
+    fun setTint(context: Context, value: GlassTint) {
+        tint = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("tint", value.key).apply()
+    }
+
+    /** Crystal-clear optical blur radius in dp: crisp enough for refracted cards/text to stay readable like iOS 26. */
+    internal fun blurDp(level: Int): Float = floatArrayOf(1.2f, 2.2f, 3.8f)[level.coerceIn(LOW, HIGH)]
 
     /** Ultra-transparent crystalline tint alpha so content shines vividly through the glass. */
-    internal fun tintAlpha(level: Int): Float = floatArrayOf(0.05f, 0.08f, 0.12f)[level.coerceIn(LOW, HIGH)]
+    internal fun tintAlpha(level: Int): Float = floatArrayOf(0.02f, 0.03f, 0.045f)[level.coerceIn(LOW, HIGH)]
 
     /** Edge lens refraction displacement in dp (API 33+ AGSL shader). */
-    internal fun refractDp(level: Int): Float = floatArrayOf(7f, 14f, 22f)[level.coerceIn(LOW, HIGH)]
+    internal fun refractDp(level: Int): Float = floatArrayOf(10f, 18f, 28f)[level.coerceIn(LOW, HIGH)]
 
     /** Saturation vibrancy multiplier for refracted backdrop colors. */
-    internal fun vibrancy(level: Int): Float = floatArrayOf(1.10f, 1.18f, 1.26f)[level.coerceIn(LOW, HIGH)]
+    internal fun vibrancy(level: Int): Float = floatArrayOf(1.12f, 1.22f, 1.32f)[level.coerceIn(LOW, HIGH)]
 
     /** Prismatic droplet rim refraction in dp when the magnifying lens sits over tabs. */
-    internal fun dropletRefractDp(level: Int): Float = floatArrayOf(10f, 15f, 21f)[level.coerceIn(LOW, HIGH)]
+    internal fun dropletRefractDp(level: Int): Float = floatArrayOf(12f, 20f, 28f)[level.coerceIn(LOW, HIGH)]
 
     /** RGB chromatic dispersion split along the curved droplet rim. */
-    internal fun dropletChroma(level: Int): Float = floatArrayOf(0.22f, 0.34f, 0.46f)[level.coerceIn(LOW, HIGH)]
+    internal fun dropletChroma(level: Int): Float = floatArrayOf(0.25f, 0.40f, 0.56f)[level.coerceIn(LOW, HIGH)]
 }
 
 internal val LocalGlassSource = compositionLocalOf<GraphicsLayer?> { null }
@@ -111,6 +138,8 @@ internal fun Modifier.liquidGlassBackdrop(
     cornerRadius: Dp = 32.dp,
     activePop: Float = 0f,
     originOverride: Offset? = null,
+    accentColor: Color = Color(0xFFFFD863),
+    sheen: Float = 0f,
 ): Modifier {
     val density = LocalDensity.current
     val blurPx = with(density) { GlassSetting.blurDp(level).dp.toPx() }
@@ -134,6 +163,8 @@ internal fun Modifier.liquidGlassBackdrop(
                     blurPx = blurPx,
                     refractPx = refractPx,
                     vibrancy = vibrancy,
+                    accentColor = accentColor,
+                    sheen = sheen,
                 )
                 blurLayer.record { translate(-sampleOrigin.x, -sampleOrigin.y) { drawLayer(source) } }
                 drawLayer(blurLayer)
@@ -142,17 +173,15 @@ internal fun Modifier.liquidGlassBackdrop(
                 blurLayer.record { translate(-sampleOrigin.x, -sampleOrigin.y) { drawLayer(source) } }
                 drawLayer(blurLayer)
             }
-            // Ultra-light crystalline tint + luminous frosted-glass veil so the outer bar reads cleanly over dark UI.
+            // Ultra-light crystalline tint + razor-thin specular top/bottom edge glint (keeps center crystal-clear like iOS 26).
             drawRect(tint)
-            drawRect(Color.White.copy(alpha = 0.075f + 0.055f * activePop))
-            // Subtle top specular glint & delicate bottom caustic bounce.
             drawRect(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color.White.copy(alpha = 0.12f + 0.05f * activePop),
-                        0.28f to Color.Transparent,
-                        0.85f to Color.Transparent,
-                        1.0f to Color.White.copy(alpha = 0.06f + 0.03f * activePop),
+                        0.0f to Color.White.copy(alpha = 0.06f + 0.04f * activePop),
+                        0.18f to Color.Transparent,
+                        0.88f to Color.Transparent,
+                        1.0f to Color.White.copy(alpha = 0.03f + 0.02f * activePop),
                     ),
                 ),
             )
@@ -180,6 +209,8 @@ private class LiquidGlassShaderCache {
     private var lastBlur = -1f
     private var lastRefract = -1f
     private var lastVibrancy = -1f
+    private var lastAccent = 0UL
+    private var lastSheen = -1f
 
     @RequiresApi(33)
     fun getOrCreate(
@@ -189,11 +220,17 @@ private class LiquidGlassShaderCache {
         blurPx: Float,
         refractPx: Float,
         vibrancy: Float,
+        accentColor: Color,
+        sheen: Float,
     ): RenderEffect {
         val w = width.coerceAtLeast(2f)
         val h = height.coerceAtLeast(2f)
+        val qSheen = (sheen * 30f).toInt() / 30f
+        val accentBits = accentColor.value
         cachedEffect?.let { existing ->
-            if (w == lastW && h == lastH && blurPx == lastBlur && refractPx == lastRefract && vibrancy == lastVibrancy) {
+            if (w == lastW && h == lastH && blurPx == lastBlur && refractPx == lastRefract &&
+                vibrancy == lastVibrancy && accentBits == lastAccent && qSheen == lastSheen
+            ) {
                 return existing
             }
         }
@@ -202,6 +239,8 @@ private class LiquidGlassShaderCache {
         rt.setFloatUniform("cornerRadius", cornerRadius)
         rt.setFloatUniform("refractStrength", refractPx)
         rt.setFloatUniform("vibrancy", vibrancy)
+        rt.setFloatUniform("accentRgb", accentColor.red, accentColor.green, accentColor.blue)
+        rt.setFloatUniform("sheen", qSheen)
 
         val blur = android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
         val refract = android.graphics.RenderEffect.createRuntimeShaderEffect(rt, "content")
@@ -211,6 +250,8 @@ private class LiquidGlassShaderCache {
         lastBlur = blurPx
         lastRefract = refractPx
         lastVibrancy = vibrancy
+        lastAccent = accentBits
+        lastSheen = qSheen
         cachedEffect = chained
         return chained
     }
@@ -222,6 +263,8 @@ private class LiquidGlassShaderCache {
             uniform float cornerRadius;
             uniform float refractStrength;
             uniform float vibrancy;
+            uniform float3 accentRgb;
+            uniform float sheen;
 
             float sdRoundedBox(float2 p, float2 b, float r) {
                 float2 q = abs(p) - b + float2(r);
@@ -236,22 +279,25 @@ private class LiquidGlassShaderCache {
                 float d = sdRoundedBox(p, halfSize, r);
                 float distFromEdge = max(-d, 0.0);
 
-                float bezelWidth = max(refractStrength * 1.45, 18.0);
-                float edgeT = clamp(1.0 - distFromEdge / bezelWidth, 0.0, 1.0);
-                float lensProfile = edgeT * edgeT * (3.0 - 2.0 * edgeT);
+                // Analytical rounded-capsule normal (zero extra SDF lookups).
+                float2 inner = max(halfSize - float2(r), float2(0.0));
+                float2 q = p - clamp(p, -inner, inner);
+                float qLen = length(q);
+                float2 grad = qLen > 0.0001 ? (q / qLen) : float2(0.0, -1.0);
 
-                float eps = 1.5;
-                float dx = sdRoundedBox(p + float2(eps, 0.0), halfSize, r) - sdRoundedBox(p - float2(eps, 0.0), halfSize, r);
-                float dy = sdRoundedBox(p + float2(0.0, eps), halfSize, r) - sdRoundedBox(p - float2(0.0, eps), halfSize, r);
-                float2 grad = float2(dx, dy);
-                float gLen = length(grad);
-                float2 normal = gLen > 0.0001 ? (grad / gLen) : float2(0.0, -1.0);
+                float bezelW = max(r * 0.72, refractStrength * 1.45);
+                float edgeT = clamp(1.0 - distFromEdge / bezelW, 0.0, 1.0);
+                float rimProfile = pow(edgeT, 2.05);
 
-                float2 baseOffset = -normal * (lensProfile * lensProfile * refractStrength);
+                // Deep convex rim refraction + gentle interior magnification + Snell RGB dispersion (1.12 / 1.00 / 0.88).
+                float2 rimRefract = -grad * (rimProfile * refractStrength);
+                float2 coreMag = -p * 0.045;
+                float2 baseDisp = rimRefract + coreMag;
+
                 float2 maxCoord = max(resolution - float2(1.0), float2(1.0));
-                float2 uvR = clamp(fragCoord + baseOffset * 1.15, float2(1.0), maxCoord);
-                float2 uvG = clamp(fragCoord + baseOffset, float2(1.0), maxCoord);
-                float2 uvB = clamp(fragCoord + baseOffset * 0.85, float2(1.0), maxCoord);
+                float2 uvR = clamp(fragCoord + baseDisp * 1.12, float2(1.0), maxCoord);
+                float2 uvG = clamp(fragCoord + baseDisp, float2(1.0), maxCoord);
+                float2 uvB = clamp(fragCoord + baseDisp * 0.88, float2(1.0), maxCoord);
 
                 half rCh = content.eval(uvR).r;
                 half gCh = content.eval(uvG).g;
@@ -261,13 +307,37 @@ private class LiquidGlassShaderCache {
                 half luma = dot(rgb, half3(0.2126, 0.7152, 0.0722));
                 rgb = mix(half3(luma), rgb, half(vibrancy));
 
-                float topLight = clamp(-normal.y * 0.75 - normal.x * 0.25, 0.0, 1.0);
-                float botLight = clamp(normal.y * 0.55 + normal.x * 0.30, 0.0, 1.0);
-                float fresnel = pow(edgeT, 3.0);
-                float rimGlow = fresnel * (0.24 * topLight + 0.10 * botLight + 0.03);
-                rgb = clamp(rgb + half3(rimGlow), half3(0.0), half3(1.0));
+                // Lower-rim internal caustic in the active theme accent (Android Y+ is down).
+                float lowerRim = pow(edgeT, 2.4) * max(0.0, grad.y);
+                rgb += half3(accentRgb) * half(lowerRim * 0.14);
 
-                return half4(rgb, 1.0);
+                // Top-left diagonal crystal sheen (subtle so the glass center stays crystal-clear).
+                float2 normP = p / max(halfSize, float2(1.0));
+                float topSheen = smoothstep(0.82, -0.55, normP.x * 0.45 + normP.y * 0.95) * (1.0 - edgeT * 0.42);
+                rgb = mix(rgb, half3(1.0), half(topSheen * 0.045));
+
+                // Dual-direction Fresnel specular rim highlights.
+                float rimBand = pow(edgeT, 3.3);
+                float2 dirA = normalize(float2(-0.62, -0.78));
+                float2 dirB = normalize(float2( 0.62,  0.78));
+                float fresnelA = pow(max(0.0, dot(grad, dirA)), 1.5) * rimBand;
+                float fresnelB = pow(max(0.0, dot(grad, dirB)), 1.9) * rimBand;
+                rgb = mix(rgb, half3(0.99, 0.995, 1.0), half(clamp(fresnelA * 0.62, 0.0, 1.0)));
+                rgb += half3(accentRgb) * half(fresnelB * 0.28);
+
+                // Crisp optical contour modulated by top-left light bias.
+                float strokeBand = smoothstep(0.90, 0.99, edgeT);
+                float lightBias = clamp(dot(grad, dirA) * 0.5 + 0.5, 0.0, 1.0);
+                rgb = mix(rgb, half3(0.96, 0.98, 1.0), half(strokeBand * (0.16 + 0.22 * lightBias)));
+
+                // Sweeping specular sheen on tab transition (0 at rest).
+                if (sheen > 0.001) {
+                    float sweepPos = mix(-1.4, 1.4, sheen);
+                    float sweepBand = exp(-pow((normP.x - normP.y * 0.35 - sweepPos) * 3.2, 2.0)) * sin(sheen * 3.14159);
+                    rgb = mix(rgb, half3(1.0), half(clamp(sweepBand * 0.28, 0.0, 0.32)));
+                }
+
+                return half4(clamp(rgb, half3(0.0), half3(1.0)), 1.0);
             }
         """
     }
@@ -286,6 +356,7 @@ internal fun Modifier.liquidDropletLens(
     level: Int,
     lensLayer: GraphicsLayer,
     accentColor: Color,
+    sheen: Float = 0f,
 ): Modifier {
     val density = LocalDensity.current
     val refractPx = with(density) { GlassSetting.dropletRefractDp(level).dp.toPx() }
@@ -299,6 +370,8 @@ internal fun Modifier.liquidDropletLens(
                 refractPx = refractPx,
                 chroma = chroma,
                 motionEnergy = motionEnergy,
+                accentColor = accentColor,
+                sheen = sheen,
             )
             lensLayer.record {
                 translate(-dropLeftPx, -dropTopPx) { drawLayer(stageSnapshot) }
@@ -338,6 +411,8 @@ private class LiquidDropletShaderCache {
     private var lastRefract = -1f
     private var lastChroma = -1f
     private var lastMotion = -1f
+    private var lastAccent = 0UL
+    private var lastSheen = -1f
 
     @RequiresApi(33)
     fun getOrCreate(
@@ -346,12 +421,18 @@ private class LiquidDropletShaderCache {
         refractPx: Float,
         chroma: Float,
         motionEnergy: Float,
+        accentColor: Color,
+        sheen: Float,
     ): RenderEffect {
         val w = width.coerceAtLeast(2f)
         val h = height.coerceAtLeast(2f)
         val qMotion = (motionEnergy * 30f).toInt() / 30f
+        val qSheen = (sheen * 30f).toInt() / 30f
+        val accentBits = accentColor.value
         cachedEffect?.let { existing ->
-            if (w == lastW && h == lastH && refractPx == lastRefract && chroma == lastChroma && qMotion == lastMotion) {
+            if (w == lastW && h == lastH && refractPx == lastRefract && chroma == lastChroma &&
+                qMotion == lastMotion && accentBits == lastAccent && qSheen == lastSheen
+            ) {
                 return existing
             }
         }
@@ -360,6 +441,8 @@ private class LiquidDropletShaderCache {
         rt.setFloatUniform("refractStrength", refractPx)
         rt.setFloatUniform("chroma", chroma)
         rt.setFloatUniform("motion", qMotion)
+        rt.setFloatUniform("accentRgb", accentColor.red, accentColor.green, accentColor.blue)
+        rt.setFloatUniform("sheen", qSheen)
 
         val effect = android.graphics.RenderEffect.createRuntimeShaderEffect(rt, "content").asComposeRenderEffect()
         lastW = w
@@ -367,6 +450,8 @@ private class LiquidDropletShaderCache {
         lastRefract = refractPx
         lastChroma = chroma
         lastMotion = qMotion
+        lastAccent = accentBits
+        lastSheen = qSheen
         cachedEffect = effect
         return effect
     }
@@ -378,6 +463,8 @@ private class LiquidDropletShaderCache {
             uniform float refractStrength;
             uniform float chroma;
             uniform float motion;
+            uniform float3 accentRgb;
+            uniform float sheen;
 
             float sdStadium(float2 p, float2 halfSize) {
                 float r = min(halfSize.x, halfSize.y) - 0.5;
@@ -389,36 +476,31 @@ private class LiquidDropletShaderCache {
                 float2 halfSize = resolution * 0.5;
                 float2 p = fragCoord - halfSize;
 
+                float r = min(halfSize.x, halfSize.y);
                 float d = sdStadium(p, halfSize);
                 float distFromEdge = max(-d, 0.0);
 
-                float minHalf = min(halfSize.x, halfSize.y);
-                float bevelWidth = clamp(minHalf * 0.28, 18.0, 44.0);
-                float edgeT = clamp(1.0 - distFromEdge / bevelWidth, 0.0, 1.0);
-                float rimCurve = pow(edgeT, 1.8);
+                // Analytical stadium normal.
+                float halfLen = max(0.0, halfSize.x - r);
+                float2 q = float2(p.x - clamp(p.x, -halfLen, halfLen), p.y);
+                float qLen = length(q);
+                float2 grad = qLen > 0.0001 ? (q / qLen) : float2(0.0, -1.0);
 
-                float eps = 1.5;
-                float dx = sdStadium(p + float2(eps, 0.0), halfSize) - sdStadium(p - float2(eps, 0.0), halfSize);
-                float dy = sdStadium(p + float2(0.0, eps), halfSize) - sdStadium(p - float2(0.0, eps), halfSize);
-                float2 grad = float2(dx, dy);
-                float gLen = length(grad);
-                float2 normal = gLen > 0.0001 ? (grad / gLen) : float2(0.0, -1.0);
+                float bezelW = max(r * 0.74, 18.0);
+                float edgeT = clamp(1.0 - distFromEdge / bezelW, 0.0, 1.0);
+                float rimCurve = pow(edgeT, 2.05);
 
-                // Calm, crystal-clear center (~1.045x) + strictly monotonic rim meniscus (never folds over or duplicates icons/text).
-                float zoom = 1.0 + 0.045 * motion;
-                float2 zoomedCoord = halfSize + p / zoom;
-                float maxPush = min(refractStrength * 0.36, bevelWidth * 0.50);
-                float2 lensPush = -normal * (rimCurve * maxPush * motion);
-                float2 baseCoord = zoomedCoord + lensPush;
+                // Convex rim refraction + calm interior magnification + Snell RGB dispersion.
+                float maxPush = min(refractStrength * 0.72, bezelW * 0.62);
+                float2 rimRefract = -grad * (rimCurve * maxPush * motion);
+                float2 coreMag = -p * (0.085 * motion);
+                float2 baseDisp = rimRefract + coreMag;
 
-                // Delicate 1.5-3.5px prismatic RGB dispersion strictly on the outermost curved rim (0 in center).
-                float chromaMask = pow(edgeT, 3.0);
-                float chromaPx = min(refractStrength * chroma * 0.22, 3.5);
-                float2 chromaVec = normal * (chromaMask * chromaPx * motion);
+                float dispSpread = (0.08 + 0.10 * chroma) * motion;
                 float2 maxCoord = max(resolution - float2(1.0), float2(1.0));
-                float2 uvR = clamp(baseCoord - chromaVec, float2(1.0), maxCoord);
-                float2 uvG = clamp(baseCoord, float2(1.0), maxCoord);
-                float2 uvB = clamp(baseCoord + chromaVec, float2(1.0), maxCoord);
+                float2 uvR = clamp(fragCoord + baseDisp * (1.0 + dispSpread), float2(1.0), maxCoord);
+                float2 uvG = clamp(fragCoord + baseDisp, float2(1.0), maxCoord);
+                float2 uvB = clamp(fragCoord + baseDisp * (1.0 - dispSpread), float2(1.0), maxCoord);
 
                 half rCh = content.eval(uvR).r;
                 half gCh = content.eval(uvG).g;
@@ -426,18 +508,36 @@ private class LiquidDropletShaderCache {
                 half3 rgb = half3(rCh, gCh, bCh);
 
                 half luma = dot(rgb, half3(0.2126, 0.7152, 0.0722));
-                rgb = mix(half3(luma), rgb, half(1.05 + 0.08 * motion));
+                rgb = mix(half3(luma), rgb, half(1.06 + 0.10 * motion));
 
-                // 3D convex pearlescent white Fresnel rim (top-left & bottom-right) + soft inner bevel glow + subtle clear-glass lift.
-                float topLeftArc = clamp(-normal.y * 0.78 - normal.x * 0.42, 0.0, 1.0);
-                float botRightArc = clamp(normal.y * 0.72 + normal.x * 0.38, 0.0, 1.0);
-                float directional = topLeftArc + botRightArc * 0.72;
-                float innerBevelGlow = pow(edgeT, 2.8) * (0.14 + 0.14 * directional);
-                float rimSpecular = pow(edgeT, 6.5) * (0.18 + 0.38 * directional);
-                float glassSheen = 0.045 + 0.03 * clamp(-p.y / max(halfSize.y, 1.0), 0.0, 1.0);
-                rgb = clamp(rgb + half3((innerBevelGlow + rimSpecular + glassSheen) * motion), half3(0.0), half3(1.0));
+                // Lower internal caustic + diagonal crystal sheen.
+                float lowerRim = pow(edgeT, 2.4) * max(0.0, grad.y);
+                rgb += half3(accentRgb) * half(lowerRim * 0.18 * motion);
 
-                return half4(rgb, 1.0);
+                float2 normP = p / max(halfSize, float2(1.0));
+                float topSheen = smoothstep(0.82, -0.55, normP.x * 0.45 + normP.y * 0.95) * (1.0 - edgeT * 0.42);
+                rgb = mix(rgb, half3(1.0), half(topSheen * 0.16 * motion));
+
+                // Dual-direction Fresnel specular rim highlights + optical contour.
+                float rimBand = pow(edgeT, 3.3);
+                float2 dirA = normalize(float2(-0.62, -0.78));
+                float2 dirB = normalize(float2( 0.62,  0.78));
+                float fresnelA = pow(max(0.0, dot(grad, dirA)), 1.5) * rimBand;
+                float fresnelB = pow(max(0.0, dot(grad, dirB)), 1.9) * rimBand;
+                rgb = mix(rgb, half3(0.99, 0.995, 1.0), half(clamp(fresnelA * 0.78 * motion, 0.0, 1.0)));
+                rgb += half3(accentRgb) * half(fresnelB * 0.42 * motion);
+
+                float strokeBand = smoothstep(0.90, 0.99, edgeT);
+                float lightBias = clamp(dot(grad, dirA) * 0.5 + 0.5, 0.0, 1.0);
+                rgb = mix(rgb, half3(0.96, 0.98, 1.0), half(strokeBand * (0.20 + 0.30 * lightBias) * motion));
+
+                if (sheen > 0.001) {
+                    float sweepPos = mix(-1.4, 1.4, sheen);
+                    float sweepBand = exp(-pow((normP.x - normP.y * 0.35 - sweepPos) * 3.2, 2.0)) * sin(sheen * 3.14159);
+                    rgb = mix(rgb, half3(1.0), half(clamp(sweepBand * 0.35 * motion, 0.0, 0.38)));
+                }
+
+                return half4(clamp(rgb, half3(0.0), half3(1.0)), 1.0);
             }
         """
     }
