@@ -130,6 +130,21 @@ class StrategyPlannerTest {
         assertEquals(10, d.spanDays)
     }
 
+    @Test fun villageHistoryTracksTenthsAndStaysBackwardsCompatible() {
+        val legacy = VillageSnapshot(1_000_000L, 19, 35, 10, 12_000)
+        assertEquals(350, legacy.effectiveOverallTenths)
+        assertEquals(100, legacy.effectiveWallsTenths)
+
+        val h = VillageHistory()
+            .add(legacy)
+            .add(VillageSnapshot(1_000_000L + 3600L, 19, 35, 10, 11_990, overallTenths = 357, wallsTenths = 104))
+        assertEquals(2, h.entries.size)
+        val d = h.delta(30)!!
+        assertEquals(7, d.overallTenthsDelta)
+        assertEquals(4, d.wallsTenthsDelta)
+        assertEquals(10L, d.builderHoursDelta)
+    }
+
     @Test fun roadToMaxGoldPassScalesBuildersAndLabButNotPetsOrOres() {
         val base = RoadToMax(
             townHall = 16,

@@ -112,6 +112,7 @@ object Bedtime {
         zone: ZoneId,
         limit: Int = 12,
         filter: PlanFilter = PlanFilter(),
+        goldPass: GoldPassReduction = GoldPassReduction.NONE,
     ): BedtimePlan? {
         val builderBase = slot == PlanSlot.BB_BUILDER || slot == PlanSlot.STAR_LAB
         val townHall = if (builderBase) builderHall(export) ?: return null
@@ -120,6 +121,12 @@ object Bedtime {
         val startAt = window.nextAwake(freeAt, zone)
         val wakeAt = window.nextAwake(window.nextSleepStart(startAt, zone), zone)
         val kinds = kinds(slot)
+        val gpCategory = when (slot) {
+            PlanSlot.BUILDER -> JobCategory.BUILDER
+            PlanSlot.LAB -> JobCategory.LAB
+            PlanSlot.PET -> JobCategory.PET
+            PlanSlot.BB_BUILDER, PlanSlot.STAR_LAB -> JobCategory.BB_BUILDER
+        }
         val out = ArrayList<PlanCandidate>()
         for ((id, item) in data.items) {
             if (item.kind !in kinds) continue
@@ -138,10 +145,12 @@ object Bedtime {
             for ((level, copies) in owned.groupingBy { it }.eachCount()) {
                 if (level >= maxLevel) continue
                 val step = item.steps[level]
-                if (step.seconds <= 0) continue
-                val finishAt = startAt + step.seconds
+                val stepSeconds = goldPass.reduce(step.seconds, gpCategory)
+                val stepCost = goldPass.reduce(step.cost, gpCategory)
+                if (stepSeconds <= 0) continue
+                val finishAt = startAt + stepSeconds
                 if (finishAt < wakeAt || window.asleep(finishAt, zone)) continue
-                out += PlanCandidate(id, level + 1, copies, step.seconds, step.cost, step.resource, finishAt, item.category)
+                out += PlanCandidate(id, level + 1, copies, stepSeconds, stepCost, step.resource, finishAt, item.category)
             }
         }
         return BedtimePlan(startAt, wakeAt, filter.sorted(out.filter(filter::accepts)).take(limit))

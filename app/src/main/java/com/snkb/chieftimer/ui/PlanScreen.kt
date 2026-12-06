@@ -66,6 +66,7 @@ import com.snkb.chieftimer.core.VillageExport
 import com.snkb.chieftimer.core.WidgetModel
 import com.snkb.chieftimer.data.MaxDataStore
 import com.snkb.chieftimer.data.Names
+import com.snkb.chieftimer.sync.GoldPassStore
 import com.snkb.chieftimer.sync.SleepStore
 import com.snkb.chieftimer.sync.SyncRunner
 import com.snkb.chieftimer.ui.theme.LocalChiefPalette
@@ -108,9 +109,10 @@ internal fun PlanPage(export: VillageExport?, model: WidgetModel, now: Long, pag
     val dayUnit = stringResource(R.string.time_day_short)
 
     val nowMinute = now / 60L
+    val gp = remember(model.accountTag, nowMinute) { GoldPassStore.reduction(context, model.accountTag) }
     var slotPlans by remember { mutableStateOf<List<SlotPlanState>>(emptyList()) }
     if (page == 1 && export != null && model.hasData) {
-        LaunchedEffect(export, model, dataVersion, nowMinute, window, filter, zone) {
+        LaunchedEffect(export, model, dataVersion, nowMinute, window, filter, zone, gp) {
             val snapshotNow = nowMinute * 60L
             slotPlans = withContext(Dispatchers.Default) {
                 val data = MaxDataStore.get(context)
@@ -130,7 +132,7 @@ internal fun PlanPage(export: VillageExport?, model: WidgetModel, now: Long, pag
                         PlanSlot.STAR_LAB -> model.starLabRow?.takeIf { it.kind == RowKind.RUNNING }?.finishAt ?: snapshotNow
                     }
                     val key = if (freeAt <= snapshotNow) snapshotNow else freeAt
-                    val items = Bedtime.plan(data, export, slot, key, window, zone, filter = filter)
+                    val items = Bedtime.plan(data, export, slot, key, window, zone, filter = filter, goldPass = gp)
                         ?.items.orEmpty()
                         .map { NamedPlanCandidate(names.name(it.id), it) }
                     SlotPlanState(
@@ -196,6 +198,16 @@ internal fun PlanPage(export: VillageExport?, model: WidgetModel, now: Long, pag
                         SleepStore.setAlertEnabled(context, enabled)
                         scope.launch { SyncRunner.refreshWidgets(context.applicationContext, "settings") }
                     },
+                )
+            }
+        }
+        if (gp.builderPercent > 0 || gp.researchPercent > 0) {
+            item(key = "bedtime_gp_badge") {
+                Text(
+                    text = stringResource(R.string.road_gold_pass_active, gp.builderPercent, gp.researchPercent),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TavernGoldLight,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).let { m -> Modifier.padding(bottom = 6.dp) }.let { m -> m },
                 )
             }
         }

@@ -157,4 +157,33 @@ class BedtimeTest {
         val elixirIds = Bedtime.plan(bbData, e, PlanSlot.BB_BUILDER, at(19, 44), sleep, utc, filter = PlanFilter(resources = setOf(1)))!!.items.map { it.id }
         assertEquals(listOf(51), elixirIds)
     }
+
+    @Test fun goldPassReducesBuilderAndLabButNotPetsOrBuilderBase() {
+        val gpData = MaxData.fromJson(
+            """{"maxTh":2,"items":{
+              "1":{"k":"b","n":null,"l":[[54000,1000,0,1]]},
+              "3":{"k":"l","n":null,"l":[[0,0,1,1],[54000,1000,1,1]]},
+              "4":{"k":"p","n":null,"l":[[54000,1000,2,1]]}
+            }}""",
+        )
+        val gp = GoldPassReduction(builderPercent = 20, researchPercent = 20)
+        val home = export(mapOf(3 to listOf(1)))
+
+        val bItem = Bedtime.plan(gpData, home, PlanSlot.BUILDER, at(19, 44), sleep, utc, goldPass = gp)!!.items.single { it.id == 1 }
+        assertEquals(43_200L, bItem.seconds)
+        assertEquals(800L, bItem.cost)
+
+        val lItem = Bedtime.plan(gpData, home, PlanSlot.LAB, at(19, 44), sleep, utc, goldPass = gp)!!.items.single { it.id == 3 }
+        assertEquals(43_200L, lItem.seconds)
+        assertEquals(800L, lItem.cost)
+
+        val pItem = Bedtime.plan(gpData, home, PlanSlot.PET, at(19, 44), sleep, utc, goldPass = gp)!!.items.single { it.id == 4 }
+        assertEquals(54_000L, pItem.seconds)
+        assertEquals(1000L, pItem.cost)
+
+        val bbExport = export(mapOf(GameIds.BUILDER_HALL to listOf(2), 50 to listOf(1)))
+        val bbItem = Bedtime.plan(bbData, bbExport, PlanSlot.BB_BUILDER, at(19, 44), sleep, utc, goldPass = gp)!!.items.single { it.id == 50 }
+        assertEquals(43_200L, bbItem.seconds)
+        assertEquals(200L, bbItem.cost)
+    }
 }

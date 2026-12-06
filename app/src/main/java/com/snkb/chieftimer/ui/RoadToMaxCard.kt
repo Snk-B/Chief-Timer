@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -393,8 +394,13 @@ internal fun RoadToMaxCard(
                         strokeWidth = 4f,
                     )
                     loaded.progressDelta?.let { d ->
-                        val signPct = if (d.overallPctDelta >= 0) "+${d.overallPctDelta}%" else "${d.overallPctDelta}%"
-                        val daysTxt = if (d.builderDaysDelta >= 0) "-${d.builderDaysDelta} $dayUnit" else "+${-d.builderDaysDelta} $dayUnit"
+                        val signPct = String.format(Locale.getDefault(), "%+.1f%%", d.overallTenthsDelta / 10.0)
+                        val daysTxt = when {
+                            d.builderHoursDelta in 1L..23L -> "-${d.builderHoursDelta}h"
+                            d.builderHoursDelta in -23L..-1L -> "+${-d.builderHoursDelta}h"
+                            d.builderDaysDelta >= 0 -> "-${d.builderDaysDelta} $dayUnit"
+                            else -> "+${-d.builderDaysDelta} $dayUnit"
+                        }
                         Text(
                             text = stringResource(R.string.road_history_summary, d.spanDays, signPct, daysTxt),
                             style = MaterialTheme.typography.bodyMedium,
@@ -406,6 +412,36 @@ internal fun RoadToMaxCard(
                         HistorySparkline(chartPts, pal.accentLight, TavernGreenLight)
                         val first = chartPts.first()
                         val last = chartPts.last()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(pal.accentLight))
+                                Text(
+                                    text = stringResource(R.string.road_history_legend_overall) +
+                                        String.format(Locale.getDefault(), " %.1f%%", last.effectiveOverallTenths / 10.0),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(TavernGreenLight))
+                                Text(
+                                    text = stringResource(R.string.road_history_legend_walls) +
+                                        String.format(Locale.getDefault(), " %.1f%%", last.effectiveWallsTenths / 10.0),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                         val spanDaysFloat = ((last.at - first.at).coerceAtLeast(3600L)) / 86_400f
                         val paceHoursPerDay = ((first.builderHoursLeft - last.builderHoursLeft).coerceAtLeast(0L) / spanDaysFloat).toInt()
                         if (paceHoursPerDay > 0) {
@@ -1642,17 +1678,17 @@ private fun HistorySparkline(
             .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
         if (entries.size < 2) return@Canvas
-        val minPct = entries.minOf { minOf(it.overallPct, it.wallsPct) }.coerceAtLeast(0)
-        val maxPct = entries.maxOf { maxOf(it.overallPct, it.wallsPct) }.coerceAtLeast(minPct + 1)
-        val span = (maxPct - minPct).toFloat()
-        fun yFor(pct: Int): Float = size.height - ((pct - minPct) / span) * size.height
+        val minTenths = entries.minOf { minOf(it.effectiveOverallTenths, it.effectiveWallsTenths) }.coerceAtLeast(0)
+        val maxTenths = entries.maxOf { maxOf(it.effectiveOverallTenths, it.effectiveWallsTenths) }.coerceAtLeast(minTenths + 1)
+        val span = (maxTenths - minTenths).toFloat()
+        fun yFor(tenths: Int): Float = size.height - ((tenths - minTenths) / span) * size.height
 
         val overallPath = Path()
         val wallsPath = Path()
         entries.forEachIndexed { idx, s ->
             val x = (idx.toFloat() / (entries.size - 1)) * size.width
-            val yo = yFor(s.overallPct)
-            val yw = yFor(s.wallsPct)
+            val yo = yFor(s.effectiveOverallTenths)
+            val yw = yFor(s.effectiveWallsTenths)
             if (idx == 0) {
                 overallPath.moveTo(x, yo)
                 wallsPath.moveTo(x, yw)
@@ -1664,7 +1700,7 @@ private fun HistorySparkline(
         drawPath(wallsPath, color = wallsColor.copy(alpha = 0.65f), style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawPath(overallPath, color = overallColor, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         val lastX = size.width
-        drawCircle(overallColor, radius = 3.2.dp.toPx(), center = Offset(lastX, yFor(entries.last().overallPct)))
+        drawCircle(overallColor, radius = 3.2.dp.toPx(), center = Offset(lastX, yFor(entries.last().effectiveOverallTenths)))
     }
 }
 
@@ -1744,8 +1780,7 @@ private fun EquipmentOverviewCard(
         EquipmentHero.entries.filter { h -> overview.items.any { it.hero == h } }
     }
     val visibleItems = remember(overview, heroFilter) {
-        val list = if (heroFilter == null) overview.items else overview.items.filter { it.hero == heroFilter }
-        list.take(10)
+        if (heroFilter == null) overview.items else overview.items.filter { it.hero == heroFilter }
     }
     val totalOres = remember(overview) {
         RoadTotals(shinyOre = overview.totalShinyLeft, glowyOre = overview.totalGlowyLeft, starryOre = overview.totalStarryLeft)
@@ -1801,13 +1836,14 @@ private fun EquipmentOverviewCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         TavernFilterPill(
-                            label = stringResource(R.string.equip_hero_all),
+                            label = "${stringResource(R.string.equip_hero_all)} (${overview.items.size})",
                             selected = heroFilter == null,
                             onClick = { heroFilter = null },
                         )
                         availableHeroes.forEach { h ->
+                            val count = overview.items.count { it.hero == h }
                             TavernFilterPill(
-                                label = stringResource(heroLabelRes(h)),
+                                label = "${stringResource(heroLabelRes(h))} ($count)",
                                 selected = heroFilter == h,
                                 onClick = { heroFilter = h },
                             )

@@ -596,6 +596,8 @@
     <string name="roadmap_widget_style_pill_one">%1$s · %2$d हीरो</string>
     <string name="roadmap_widget_free_in">%1$s में खाली</string>
     <string name="roadmap_widget_lab_prefix">लैब</string>
+    <string name="road_history_legend_overall">टाउन हॉल</string>
+    <string name="road_history_legend_walls">दीवारें</string>
     <string name="roadmap_widget_sec_builders">बिल्डर कतार</string>
     <string name="roadmap_widget_sec_lab">प्रयोगशाला</string>
     <string name="roadmap_widget_res_dark">डार्क</string>

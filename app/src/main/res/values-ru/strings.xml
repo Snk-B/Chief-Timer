@@ -651,6 +651,8 @@
     <string name="roadmap_widget_style_pill_one">%1$s · %2$d Гер.</string>
     <string name="roadmap_widget_free_in">Через %1$s</string>
     <string name="roadmap_widget_lab_prefix">Лаб</string>
+    <string name="road_history_legend_overall">Ратуша</string>
+    <string name="road_history_legend_walls">Стены</string>
     <string name="roadmap_widget_sec_builders">ОЧЕРЕДЬ СТРОИТЕЛЕЙ</string>
     <string name="roadmap_widget_sec_lab">ЛАБОРАТОРИЯ</string>
     <string name="roadmap_widget_res_dark">ТЭ</string>

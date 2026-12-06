@@ -6,6 +6,17 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [4.1.6] - 2026-12-06
+
+### Improved
+
+- **Village Progress Precision & Legend (*Road to max*):** Records `0.1%` precision (`overallTenths`/`wallsTenths`, backwards-compatible with existing snapshots), shows sub-day hour deltas when under 24h, plots `0.1%` steps on the sparkline, and adds a color-coded legend (*Town Hall* vs *Walls* with live values).
+- **Gold Pass Support in *Bedtime level up* & Calendar:** Applies active Gold Pass Builder & Research reductions to candidate durations, costs, and finish times in *Bedtime level up* and *TimerCalendar* (leaving Pets and Builder Base unchanged), and displays an active Gold Pass indicator under the sleep card.
+
+### Fixed
+
+- **Full Hero Equipment List (*Road to max*):** Removed the hardcoded 10-item cap on `EquipmentOverviewCard` so *All* displays every equipment item (not only the first 10 Epics), and added item counts to the *All* and per-hero filter chips.
+
 ## [4.1.5] - 2026-12-05
 
 ### Added

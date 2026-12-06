@@ -115,25 +115,34 @@ data class VillageSnapshot(
     val overallPct: Int,
     val wallsPct: Int,
     val builderHoursLeft: Long,
-)
+    val overallTenths: Int = -1,
+    val wallsTenths: Int = -1,
+) {
+    val effectiveOverallTenths: Int get() = if (overallTenths >= 0) overallTenths else overallPct * 10
+    val effectiveWallsTenths: Int get() = if (wallsTenths >= 0) wallsTenths else wallsPct * 10
+}
 
 data class ProgressDelta(
     val overallPctDelta: Int,
     val wallsPctDelta: Int,
     val builderDaysDelta: Long,
     val spanDays: Int,
+    val overallTenthsDelta: Int = overallPctDelta * 10,
+    val wallsTenthsDelta: Int = wallsPctDelta * 10,
+    val builderHoursDelta: Long = builderDaysDelta * 24L,
 )
 
 @Serializable
 data class VillageHistory(val entries: List<VillageSnapshot> = emptyList()) {
-    /** Records [snapshot] while keeping compact spacing (~6h minimum unless Town Hall or % changed). */
+    /** Records [snapshot] while keeping compact spacing (~6h minimum unless Town Hall, 0.1% progress, or builder hours changed). */
     fun add(snapshot: VillageSnapshot): VillageHistory {
         val last = entries.lastOrNull()
         val deduped = if (last != null &&
             (snapshot.at - last.at) < 6 * 3600L &&
             snapshot.townHall == last.townHall &&
-            snapshot.overallPct == last.overallPct &&
-            snapshot.wallsPct == last.wallsPct
+            snapshot.effectiveOverallTenths == last.effectiveOverallTenths &&
+            snapshot.effectiveWallsTenths == last.effectiveWallsTenths &&
+            snapshot.builderHoursLeft == last.builderHoursLeft
         ) {
             entries.dropLast(1) + snapshot
         } else {
@@ -150,11 +159,16 @@ data class VillageHistory(val entries: List<VillageSnapshot> = emptyList()) {
         if (baseline === latest || baseline.at >= latest.at) return null
         val spanDays = (((latest.at - baseline.at) / 86_400L).toInt()).coerceAtLeast(1)
         val hoursSaved = baseline.builderHoursLeft - latest.builderHoursLeft
+        val overallTenthsDelta = latest.effectiveOverallTenths - baseline.effectiveOverallTenths
+        val wallsTenthsDelta = latest.effectiveWallsTenths - baseline.effectiveWallsTenths
         return ProgressDelta(
-            overallPctDelta = latest.overallPct - baseline.overallPct,
-            wallsPctDelta = latest.wallsPct - baseline.wallsPct,
+            overallPctDelta = overallTenthsDelta / 10,
+            wallsPctDelta = wallsTenthsDelta / 10,
             builderDaysDelta = hoursSaved / 24L,
             spanDays = spanDays,
+            overallTenthsDelta = overallTenthsDelta,
+            wallsTenthsDelta = wallsTenthsDelta,
+            builderHoursDelta = hoursSaved,
         )
     }
 

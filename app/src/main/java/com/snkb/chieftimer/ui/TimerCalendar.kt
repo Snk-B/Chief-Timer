@@ -74,6 +74,7 @@ import com.snkb.chieftimer.core.WidgetModel
 import com.snkb.chieftimer.core.WidgetRow
 import com.snkb.chieftimer.data.MaxDataStore
 import com.snkb.chieftimer.data.Names
+import com.snkb.chieftimer.sync.GoldPassStore
 import com.snkb.chieftimer.sync.SleepStore
 import com.snkb.chieftimer.ui.theme.LocalChiefPalette
 import com.snkb.chieftimer.ui.theme.TavernGold
@@ -135,6 +136,7 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
     val dataVersion = MaxDataStore.version
     val sleepVersion = SleepStore.version
     val window = remember(sleepVersion) { SleepStore.get(context) }
+    val gp = remember(model.accountTag) { GoldPassStore.reduction(context, model.accountTag) }
     val slotText = stringResource(R.string.calendar_builder_short)
     val labText = stringResource(R.string.calendar_lab_short)
     val petsText = stringResource(R.string.calendar_pets_short)
@@ -154,7 +156,7 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
             .joinToString("|") { "${it.jobKey ?: it.label}:${it.kind}:${it.finishAt}" }
     }
     var sections by remember { mutableStateOf<List<Section>>(emptyList()) }
-    LaunchedEffect(export, filter, runningSignature, window, dataVersion, titles) {
+    LaunchedEffect(export, filter, runningSignature, window, dataVersion, titles, gp) {
         val snapshotNow = now
         sections = withContext(Dispatchers.Default) {
             val data: MaxData = MaxDataStore.get(context)
@@ -177,7 +179,7 @@ internal fun TimerCalendar(model: WidgetModel, export: VillageExport?, now: Long
             val used = HashMap<Pair<Int, Int>, Int>()
             fun next(slot: PlanSlot, freeAt: Long): Bar? {
                 if (export == null) return null
-                val plan = Bedtime.plan(data, export, slot, freeAt, window, zone, limit = 40) ?: return null
+                val plan = Bedtime.plan(data, export, slot, freeAt, window, zone, limit = 40, goldPass = gp) ?: return null
                 val pick = plan.items.firstOrNull { (used[it.id to it.level] ?: 0) < it.count } ?: return null
                 used[pick.id to pick.level] = (used[pick.id to pick.level] ?: 0) + 1
                 val title = "${names.name(pick.id)} ➛ ${pick.level}"

@@ -896,6 +896,8 @@
     <string name="roadmap_widget_style_pill_one">%1$s · %2$d Herói</string>
     <string name="roadmap_widget_free_in">Livre em %1$s</string>
     <string name="roadmap_widget_lab_prefix">Lab</string>
+    <string name="road_history_legend_overall">CV Geral</string>
+    <string name="road_history_legend_walls">Muros</string>
     <string name="roadmap_widget_sec_builders">FILA DE CONSTRUTORES</string>
     <string name="roadmap_widget_sec_lab">LABORATÓRIO</string>
     <string name="roadmap_widget_res_dark">Dark</string>

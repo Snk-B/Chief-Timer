@@ -107,16 +107,18 @@ object SyncRunner {
                     runCatching {
                         val maxData = com.snkb.chieftimer.data.MaxDataStore.get(app)
                         com.snkb.chieftimer.core.RoadToMaxCalc.compute(maxData, export)?.let { road ->
-                            val overallPct = ((road.work.overall ?: 1.0) * 100).toInt().coerceIn(0, 100)
-                            val wallsPct = ((road.work.walls.done ?: 1.0) * 100).toInt().coerceIn(0, 100)
+                            val overallTenths = kotlin.math.round((road.work.overall ?: 1.0) * 1000.0).toInt().coerceIn(0, 1000)
+                            val wallsTenths = kotlin.math.round((road.work.walls.done ?: 1.0) * 1000.0).toInt().coerceIn(0, 1000)
                             repo.appendVillageSnapshot(
                                 tag,
                                 com.snkb.chieftimer.core.VillageSnapshot(
                                     at = export.timestamp,
                                     townHall = road.townHall,
-                                    overallPct = overallPct,
-                                    wallsPct = wallsPct,
+                                    overallPct = overallTenths / 10,
+                                    wallsPct = wallsTenths / 10,
                                     builderHoursLeft = road.builderWork.seconds / 3600L,
+                                    overallTenths = overallTenths,
+                                    wallsTenths = wallsTenths,
                                 ),
                             )
                         }
