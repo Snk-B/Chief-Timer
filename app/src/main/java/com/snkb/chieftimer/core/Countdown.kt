@@ -1,5 +1,8 @@
 package com.snkb.chieftimer.core
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -65,5 +68,23 @@ object Countdown {
         // Explicit positions: an indexed day + non-indexed h/m/s keeps the args in a stable order.
         return if (d > 0) String.format(Locale.ROOT, "%1\$d$daySuffix %2\$02d:%3\$02d:%4\$02d", d, h, m, sec)
         else String.format(Locale.ROOT, "%d:%02d:%02d", h, m, sec)
+    }
+
+    /** Exact finish time label: `18:36` if today, else short weekday + `18:36` (e.g. `Thu 18:36` / `Qui 18:36`). */
+    fun finishLabel(
+        finishAtSec: Long,
+        nowSec: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val fin = Instant.ofEpochSecond(finishAtSec).atZone(zone)
+        val today = Instant.ofEpochSecond(nowSec).atZone(zone).toLocalDate()
+        val timeFmt = DateTimeFormatter.ofPattern("HH:mm", locale)
+        if (fin.toLocalDate() == today) return timeFmt.format(fin)
+        val dayFmt = DateTimeFormatter.ofPattern("EEE", locale)
+        val day = dayFmt.format(fin).replace(".", "").replaceFirstChar {
+            if (it.isLowerCase()) it.titlecase(locale) else it.toString()
+        }
+        return "$day ${timeFmt.format(fin)}"
     }
 }

@@ -97,6 +97,10 @@ data class GlobalSettings(
     val floatingTabBar: Boolean = true,
     /** Pause continuous 30 FPS tube waves to save battery and reduce heat. */
     val ecoAnimations: Boolean = false,
+    /** How running widget timers display time: `"countdown"`, `"finish"`, or `"both"`. */
+    val widgetTimeFormat: String = "countdown",
+    /** Periodic online API refresh interval in minutes (15, 30, or 60). */
+    val onlineRefreshMinutes: Int = 30,
 ) {
     val effectiveAppTheme: String get() = appTheme ?: widgetTheme
     val effectiveWidgetTheme: String get() = if (widgetFollowsAppTheme) effectiveAppTheme else widgetTheme
@@ -148,6 +152,8 @@ data class AppSettings(
     val widgetFollowsAppTheme: Boolean = true,
     val floatingTabBar: Boolean = true,
     val ecoAnimations: Boolean = false,
+    val widgetTimeFormat: String = "countdown",
+    val onlineRefreshMinutes: Int = 30,
     /** Chosen Town Hall 19 theme of the selected account; see [AccountSettings.townHallTheme]. */
     val townHallTheme: String? = null,
 ) {

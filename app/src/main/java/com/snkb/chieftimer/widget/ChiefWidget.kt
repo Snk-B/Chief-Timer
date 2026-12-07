@@ -101,6 +101,9 @@ class WidgetInternalReceiver : BroadcastReceiver() {
                     runCatching { com.snkb.chieftimer.sync.SyncRunner.refreshWidgets(context.applicationContext, "winter") }
                     runCatching { RoadWidgetUpdater.updateAll(context.applicationContext, force = true) }
                     runCatching { RoadmapWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                    runCatching { NextFreeWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                    runCatching { WarWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                    runCatching { RankedWidgetUpdater.updateAll(context.applicationContext, force = true) }
                 }
             }
             ChiefWidgetReceiver.ACTION_TAP -> {
@@ -115,6 +118,18 @@ class WidgetInternalReceiver : BroadcastReceiver() {
             ChiefWidgetReceiver.ACTION_SWITCH_ACCOUNT -> WidgetReceiverDispatch.switchAccount(this, context, intent)
             ChiefWidgetReceiver.ACTION_SWITCH_ROAD_ACCOUNT -> WidgetReceiverDispatch.switchRoadAccount(this, context, intent)
             ChiefWidgetReceiver.ACTION_SWITCH_ROADMAP_ACCOUNT -> WidgetReceiverDispatch.switchRoadmapAccount(this, context, intent)
+            WarWidgetReceiver.ACTION_SWITCH_WAR_ACCOUNT -> WidgetReceiverDispatch.switchWarAccount(this, context, intent)
+            RankedWidgetReceiver.ACTION_SWITCH_RANKED_ACCOUNT -> WidgetReceiverDispatch.switchRankedAccount(this, context, intent)
+            com.snkb.chieftimer.online.OnlineRefresher.ACTION_ONLINE_REFRESH -> {
+                WidgetReceiverDispatch.runAsync(this) {
+                    runCatching { com.snkb.chieftimer.online.OnlineRefresher.run(context.applicationContext, "widget") }
+                }
+            }
+            com.snkb.chieftimer.online.OnlineRefresher.ACTION_WAR_REMINDER -> {
+                WidgetReceiverDispatch.runAsync(this) {
+                    runCatching { com.snkb.chieftimer.online.OnlineRefresher.checkWarReminders(context.applicationContext) }
+                }
+            }
             ChiefWidgetReceiver.ACTION_DISMISS_LIVE -> {
                 val tag = intent.getStringExtra(ChiefWidgetReceiver.EXTRA_ACCOUNT_TAG)
                 val key = intent.getStringExtra(ChiefWidgetReceiver.EXTRA_JOB_KEY)
@@ -206,6 +221,34 @@ internal object WidgetReceiverDispatch {
         }
     }
 
+    fun switchWarAccount(receiver: BroadcastReceiver, context: Context, intent: Intent) {
+        val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        runAsync(receiver) {
+            val app = context.applicationContext
+            val repo = StateRepository(app)
+            val nextTag = repo.cycleWidgetAccount(widgetId)
+            if (nextTag != null) {
+                repo.log("war_widget", null, "War widget #$widgetId switched to $nextTag")
+                WarWidgetUpdater.updateAll(app, force = true)
+            }
+        }
+    }
+
+    fun switchRankedAccount(receiver: BroadcastReceiver, context: Context, intent: Intent) {
+        val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        runAsync(receiver) {
+            val app = context.applicationContext
+            val repo = StateRepository(app)
+            val nextTag = repo.cycleWidgetAccount(widgetId)
+            if (nextTag != null) {
+                repo.log("ranked_widget", null, "Ranked widget #$widgetId switched to $nextTag")
+                RankedWidgetUpdater.updateAll(app, force = true)
+            }
+        }
+    }
+
     fun runAsync(receiver: BroadcastReceiver, block: suspend () -> Unit) {
         val pending = receiver.goAsync()
         scope.launch {
@@ -235,6 +278,7 @@ object WidgetUpdater {
             notificationsEnabled = global.notificationsEnabled,
             liveCountdown = global.liveCountdown,
             playerName = acctSettings.playerName,
+            widgetTimeFormat = global.widgetTimeFormat,
         )
         val model = WidgetModelBuilder.build(
             state, settings, Names.get(app), Times.get(app), System.currentTimeMillis() / 1000, tag ?: "",
@@ -287,6 +331,7 @@ object WidgetUpdater {
                     notificationsEnabled = globalSettings.notificationsEnabled,
                     liveCountdown = globalSettings.liveCountdown,
                     playerName = acctSettings.playerName,
+                    widgetTimeFormat = globalSettings.widgetTimeFormat,
                 )
                 try {
                     val helperAlert = Notifier.helperAlerts(app)
@@ -393,6 +438,7 @@ object WidgetUpdater {
             val roadCount = RoadWidgetUpdater.updateAll(app, force = forceRoad)
             val roadmapCount = runCatching { RoadmapWidgetUpdater.updateAll(app, force = forceRoad) }.getOrDefault(0)
             val overviewCount = runCatching { OverviewWidgetUpdater.updateAll(app) }.getOrDefault(0)
+            val nextFreeCount = runCatching { NextFreeWidgetUpdater.updateAll(app, force = forceRoad) }.getOrDefault(0)
 
             val manager = AppWidgetManager.getInstance(app)
             val ids = widgetIds(app)
@@ -420,6 +466,7 @@ object WidgetUpdater {
                     notificationsEnabled = globalSettings.notificationsEnabled,
                     liveCountdown = globalSettings.liveCountdown,
                     playerName = acctSettings.playerName,
+                    widgetTimeFormat = globalSettings.widgetTimeFormat,
                 )
 
                 val theme = repo.getWidgetTheme(id)
@@ -440,7 +487,7 @@ object WidgetUpdater {
                 WidgetSchedule.nextUpdateMs(model, nowMs, settings.liveCountdown)?.let { nextUpdates.add(it) }
             }
             WidgetAlarm.scheduleRedraw(app, nextUpdates.minOrNull())
-            ids.size + roadCount + roadmapCount + overviewCount
+            ids.size + roadCount + roadmapCount + overviewCount + nextFreeCount
         } catch (t: Throwable) {
             repo.log(source, false, "Widget refresh failed: ${t.javaClass.simpleName}: ${t.message}")
             -1

@@ -710,6 +710,28 @@ fun LazyListScope.personalizationSectionItems(
                             style = MaterialTheme.typography.bodyMedium,
                             color = bodyColor,
                         )
+                        Text(
+                            stringResource(R.string.widget_time_format_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(
+                                "countdown" to R.string.widget_time_format_countdown,
+                                "finish" to R.string.widget_time_format_finish,
+                                "both" to R.string.widget_time_format_both,
+                            ).forEach { (key, res) ->
+                                TavernFilterPill(
+                                    label = stringResource(res),
+                                    selected = settings.widgetTimeFormat == key,
+                                    onClick = { onChange { it.copy(widgetTimeFormat = key) } },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -748,6 +770,9 @@ fun LazyListScope.personalizationSectionItems(
                     runCatching { SyncRunner.refreshWidgets(context.applicationContext, "seasonal") }
                     runCatching { com.snkb.chieftimer.widget.RoadWidgetUpdater.updateAll(context.applicationContext, force = true) }
                     runCatching { com.snkb.chieftimer.widget.RoadmapWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                    runCatching { com.snkb.chieftimer.widget.NextFreeWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                    runCatching { com.snkb.chieftimer.widget.WarWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                    runCatching { com.snkb.chieftimer.widget.RankedWidgetUpdater.updateAll(context.applicationContext, force = true) }
                 }
             }
             Text(

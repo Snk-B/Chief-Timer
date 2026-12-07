@@ -141,6 +141,8 @@ class StateRepository(context: Context) {
                 widgetFollowsAppTheme = global.widgetFollowsAppTheme,
                 floatingTabBar = global.floatingTabBar,
                 ecoAnimations = global.ecoAnimations,
+                widgetTimeFormat = global.widgetTimeFormat,
+                onlineRefreshMinutes = global.onlineRefreshMinutes,
                 townHallTheme = acctSettings.townHallTheme,
             )
         }
@@ -172,6 +174,8 @@ class StateRepository(context: Context) {
             widgetFollowsAppTheme = global.widgetFollowsAppTheme,
             floatingTabBar = global.floatingTabBar,
             ecoAnimations = global.ecoAnimations,
+            widgetTimeFormat = global.widgetTimeFormat,
+            onlineRefreshMinutes = global.onlineRefreshMinutes,
             townHallTheme = acct.townHallTheme,
         )
     }
@@ -551,6 +555,8 @@ class StateRepository(context: Context) {
                 widgetFollowsAppTheme = global.widgetFollowsAppTheme,
                 floatingTabBar = global.floatingTabBar,
                 ecoAnimations = global.ecoAnimations,
+                widgetTimeFormat = global.widgetTimeFormat,
+                onlineRefreshMinutes = global.onlineRefreshMinutes,
                 townHallTheme = acct.townHallTheme,
             )
             val next = transform(currentAppSet)
@@ -568,6 +574,8 @@ class StateRepository(context: Context) {
                 widgetFollowsAppTheme = next.widgetFollowsAppTheme,
                 floatingTabBar = next.floatingTabBar,
                 ecoAnimations = next.ecoAnimations,
+                widgetTimeFormat = next.widgetTimeFormat,
+                onlineRefreshMinutes = next.onlineRefreshMinutes,
             ).encode()
 
             val updatedAcct = AccountSettings(
@@ -609,6 +617,8 @@ class StateRepository(context: Context) {
         const val WIDGET_STYLE_LIST = "list"
         const val WIDGET_STYLE_TILES = "tiles"
         const val WIDGET_STYLE_MINIMAL = "minimal"
+        const val WIDGET_STYLE_BUILDERS = "builders"
+        const val WIDGET_STYLE_LAB_PETS = "lab_pets"
         val SYNC_LOG = stringPreferencesKey("sync_log_json")
 
         fun stateKey(tag: String) = stringPreferencesKey("state_json_$tag")

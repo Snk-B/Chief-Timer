@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.snkb.chieftimer.R
+import com.snkb.chieftimer.widget.NextFreeWidgetUpdater
 import com.snkb.chieftimer.widget.RoadWidgetUpdater
 import com.snkb.chieftimer.widget.RoadmapWidgetUpdater
 import com.snkb.chieftimer.widget.WidgetUpdater
@@ -87,6 +88,9 @@ object AppFontStore {
             runCatching { WidgetUpdater.updateAll(app, "font") }
             runCatching { RoadWidgetUpdater.updateAll(app, force = true) }
             runCatching { RoadmapWidgetUpdater.updateAll(app, force = true) }
+            runCatching { NextFreeWidgetUpdater.updateAll(app, force = true) }
+            runCatching { com.snkb.chieftimer.widget.WarWidgetUpdater.updateAll(app, force = true) }
+            runCatching { com.snkb.chieftimer.widget.RankedWidgetUpdater.updateAll(app, force = true) }
         }
     }
 

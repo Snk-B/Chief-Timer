@@ -41,6 +41,8 @@ object Notifier {
     /** Dedicated per-helper channels so each helper can use its own notification sound. */
     const val CHANNEL_HELPER_APPRENTICE = "helper_apprentice_v1"
     const val CHANNEL_HELPER_LAB = "helper_lab_assistant_v1"
+    /** War / CWL 2h reminder channel (only used when user configures an optional API key). */
+    const val CHANNEL_WAR = "war_reminder_v1"
     /** Silent high-priority channel for Live Countdown Notifications / Samsung Status Bar Pill & Now Bar. */
     const val CHANNEL_LIVE = "live_countdown_v1"
     /** Vibrant Clash Tavern Orange for the Status Bar Live Pill, Now Bar badge & progress bar. */
@@ -178,6 +180,13 @@ object Notifier {
         }
         make(CHANNEL_HELPER_APPRENTICE, R.string.helper_apprentice)
         make(CHANNEL_HELPER_LAB, R.string.helper_lab_assistant)
+        if (nm.getNotificationChannel(CHANNEL_WAR) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_WAR, lctx.getString(R.string.war_channel_name), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = lctx.getString(R.string.war_channel_desc)
+                },
+            )
+        }
     }
 
     /** True if the app may post notifications (runtime permission on Android 13+, and not blocked in settings). */
@@ -516,10 +525,12 @@ object Notifier {
             val isClock = n.jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.CLOCK_TOWER_KEY)
             val isApprentice = n.jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.HELPER_APPRENTICE_KEY)
             val isLabAsst = n.jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.HELPER_LAB_KEY)
+            val isWar = n.jobKey.startsWith(com.snkb.chieftimer.online.WarNotices.WAR_KEY_PREFIX)
             val notifChannel = when {
                 isClock -> if (respectDnd(context)) CHANNEL_CLOCK_QUIET else CHANNEL_CLOCK
                 isApprentice -> CHANNEL_HELPER_APPRENTICE
                 isLabAsst -> CHANNEL_HELPER_LAB
+                isWar -> CHANNEL_WAR
                 else -> channel
             }
             val iconBmp = noticeArtwork(context, n.jobKey, n.title, labLevel, petHouseLevel, jobArt)

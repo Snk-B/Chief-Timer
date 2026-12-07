@@ -124,6 +124,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         com.snkb.chieftimer.companion.CompanionService.onHostResumed(this)
+        lifecycleScope.launch(Dispatchers.Default) {
+            runCatching { com.snkb.chieftimer.online.OnlineRefresher.refreshIfStale(applicationContext, "app") }
+        }
     }
 
     private fun rootSelectTag(tag: String) {
@@ -193,6 +196,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_SELECT_TAG = "select_tag"
         const val EXTRA_OPEN_PAGE = "open_page"
         const val PAGE_ROADMAP = "roadmap"
+        const val PAGE_ONLINE = "online"
     }
 }
 

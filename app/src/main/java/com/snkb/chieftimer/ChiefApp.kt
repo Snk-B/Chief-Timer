@@ -3,6 +3,7 @@ package com.snkb.chieftimer
 import android.app.Application
 import android.content.Context
 import com.snkb.chieftimer.crash.CrashReporter
+import kotlinx.coroutines.launch
 
 /**
  * Installs the crash catcher as early as possible: `attachBaseContext` runs before any
@@ -22,6 +23,11 @@ class ChiefApp : Application() {
         // Event alerts keep one alarm for the next alert; make sure it exists (it is cleared by force-stop, not by a reboot).
         runCatching { if (!CrashReporter.isCrashProcess(this)) com.snkb.chieftimer.notify.EventAlerts.schedule(this) }
         runCatching { if (!CrashReporter.isCrashProcess(this)) com.snkb.chieftimer.widget.WinterVillageWorker.schedule(this) }
+        if (!CrashReporter.isCrashProcess(this)) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
+                runCatching { com.snkb.chieftimer.online.OnlineRefresher.applyKeyState(this@ChiefApp) }
+            }
+        }
     }
 
     override fun attachBaseContext(base: Context) {

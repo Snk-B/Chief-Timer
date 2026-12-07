@@ -210,6 +210,7 @@ fun DeveloperOptionsScreen(
                         Triple("Clock Tower ready: alarm volume, passes Do Not Disturb", n.CHANNEL_CLOCK, "clock_tower_ready"),
                         Triple("Builder's Apprentice ready", n.CHANNEL_HELPER_APPRENTICE, "finish_sound"),
                         Triple("Lab Assistant ready", n.CHANNEL_HELPER_LAB, "finish_sound"),
+                        Triple("War ends in 2h reminder", n.CHANNEL_WAR, "event_sound"),
                     )
                     rows.forEachIndexed { i, (label, channel, file) ->
                         Text(label, style = MaterialTheme.typography.bodyMedium)
@@ -276,6 +277,9 @@ fun DeveloperOptionsScreen(
                             runCatching { SyncRunner.refreshWidgets(context.applicationContext, "winter") }
                             runCatching { com.snkb.chieftimer.widget.RoadWidgetUpdater.updateAll(context.applicationContext, force = true) }
                             runCatching { com.snkb.chieftimer.widget.RoadmapWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                            runCatching { com.snkb.chieftimer.widget.NextFreeWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                            runCatching { com.snkb.chieftimer.widget.WarWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                            runCatching { com.snkb.chieftimer.widget.RankedWidgetUpdater.updateAll(context.applicationContext, force = true) }
                         }
                     }
                     OutlinedButton(

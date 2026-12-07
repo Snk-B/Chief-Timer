@@ -64,6 +64,8 @@ data class WidgetModel(
     val townHallTheme: String? = null,
     /** Themes the account owns and can pick from (only Town Hall 19); the picker needs two or more. */
     val townHallThemes: List<String> = emptyList(),
+    /** `"countdown"`, `"finish"`, or `"both"`. */
+    val widgetTimeFormat: String = "countdown",
 ) {
     /** Show the Builder Base section only when there is something running or just finished there. */
     val showBuilderBase: Boolean get() = bbRows.isNotEmpty() || (starLabRow != null && starLabRow.kind != RowKind.IDLE)
@@ -339,6 +341,7 @@ object WidgetModelBuilder {
             clockTowerPotion = pills(BoostType.CLOCK_TOWER_POTION),
             townHallTheme = TownHallThemes.resolve(export.townHallLevel, export.buildingVariants, settings.townHallTheme),
             townHallThemes = TownHallThemes.owned(export.townHallLevel, export.buildingVariants),
+            widgetTimeFormat = settings.widgetTimeFormat,
         )
     }
 

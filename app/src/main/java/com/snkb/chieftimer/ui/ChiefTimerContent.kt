@@ -169,6 +169,7 @@ private enum class Page(val dest: Destination, @StringRes val labelRes: Int?) {
     PLAN_ROADMAP(Destination.PLAN, R.string.plan_tab_roadmap),
     PLAN_BEDTIME(Destination.PLAN, R.string.plan_tab_bedtime),
     CLASH_EVENTS(Destination.CLASH, R.string.clash_tab_events),
+    CLASH_ONLINE(Destination.CLASH, R.string.clash_tab_online),
     SETTINGS(Destination.SETTINGS, R.string.nav_settings),
     PERSONALIZATION(Destination.SETTINGS, R.string.nav_personalization),
     SUPPORT(Destination.SETTINGS, R.string.nav_support),
@@ -264,9 +265,15 @@ fun ChiefTimerContent(
     val view = androidx.compose.ui.platform.LocalView.current
     val pager = rememberPagerState { Page.entries.size }
     LaunchedEffect(openPageRequest) {
-        if (openPageRequest == com.snkb.chieftimer.MainActivity.PAGE_ROADMAP) {
-            pager.scrollToPage(Page.PLAN_ROADMAP.ordinal)
-            onOpenPageHandled()
+        when (openPageRequest) {
+            com.snkb.chieftimer.MainActivity.PAGE_ROADMAP -> {
+                pager.scrollToPage(Page.PLAN_ROADMAP.ordinal)
+                onOpenPageHandled()
+            }
+            com.snkb.chieftimer.MainActivity.PAGE_ONLINE -> {
+                pager.scrollToPage(Page.CLASH_ONLINE.ordinal)
+                onOpenPageHandled()
+            }
         }
     }
     val pagerFade = remember { Animatable(1f) }
@@ -372,7 +379,7 @@ fun ChiefTimerContent(
                 TavernTopHeaderBar(
                     destination = destination,
                     reduced = reduced,
-                    showAccountSwitcher = destination == Destination.TIMERS || destination == Destination.PLAN,
+                    showAccountSwitcher = destination == Destination.TIMERS || destination == Destination.PLAN || destination == Destination.CLASH,
                     showOpenGame = destination == Destination.TIMERS,
                     accounts = accounts,
                     selectedTag = selectedTag,
@@ -430,7 +437,7 @@ fun ChiefTimerContent(
                                 ),
                             ) { index ->
                                 val page = Page.entries[index]
-                                val pageHasSubTabs = page.dest == Destination.PLAN || page.dest == Destination.SETTINGS
+                                val pageHasSubTabs = page.dest == Destination.PLAN || page.dest == Destination.SETTINGS || page.dest == Destination.CLASH
                                 val pageActiveState = remember(pager, index) {
                                     derivedStateOf { pager.currentPage == index && !pager.isScrollInProgress }
                                 }
@@ -467,6 +474,13 @@ fun ChiefTimerContent(
                                                 Page.PLAN_ROADMAP -> RoadmapPageHost(state, nowState, buildModel)
                                                 Page.PLAN_BEDTIME -> BedtimePageHost(state.export, nowState, buildModel)
                                                 Page.CLASH_EVENTS -> EventsPageHost(nowState)
+                                                Page.CLASH_ONLINE -> OnlineScreen(
+                                                    settings = settings,
+                                                    selectedTag = selectedTag,
+                                                    accounts = accounts,
+                                                    nowState = nowState,
+                                                    onSettingsChange = onSettingsChange,
+                                                )
                                                 Page.SETTINGS -> {
                                                     val settingsScroll = rememberLazyListState()
                                                     LazyColumn(

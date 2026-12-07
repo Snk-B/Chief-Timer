@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import java.util.Locale
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -647,6 +648,7 @@ class WidgetRenderer(private val context: Context) {
         t: Palette,
         inList: Boolean = false,
         tone: Int = TONE_GREEN,
+        timeFormat: String = "countdown",
     ): RemoteViews {
         val row = if (model.kind == RowKind.RUNNING && model.finishAt != null && Finish.isDone(model.finishAt, nowMs / 1000)) {
             model.copy(kind = RowKind.COMPLETED, button = RowButton.NONE, remaining = 0, progress = 1f)
@@ -738,16 +740,28 @@ class WidgetRenderer(private val context: Context) {
                 v.setViewVisibility(R.id.row_bar_wrap, View.VISIBLE)
                 v.setProgressBar(fillId, 1000, barProg, false)
                 v.setTextViewText(R.id.row_pct, "$pctInt%")
-                val segment = if (live) row.finishAt?.let { Countdown.segment(it, nowMs, model.text.day) } else null
-                if (segment != null) {
-                    v.setChronometer(R.id.row_chrono, elapsed + segment.chronometerMs, segment.format, true)
-                    v.setChronometerCountDown(R.id.row_chrono, true)
-                    v.setViewVisibility(R.id.row_chrono, View.VISIBLE)
-                    v.setViewVisibility(R.id.row_text, View.GONE)
-                } else {
-                    v.setViewVisibility(R.id.row_chrono, View.GONE)
-                    v.setViewVisibility(R.id.row_text, View.VISIBLE)
-                    v.setTextViewText(R.id.row_text, row.staticStatus)
+                val locale = lctx.resources.configuration.locales[0] ?: Locale.getDefault()
+                val finishLbl = row.finishAt?.let { Countdown.finishLabel(it, nowMs / 1000L, locale = locale) }
+                val segment = if (live && timeFormat != "finish") row.finishAt?.let { Countdown.segment(it, nowMs, row.text.day) } else null
+                when {
+                    timeFormat == "finish" && finishLbl != null -> {
+                        v.setViewVisibility(R.id.row_chrono, View.GONE)
+                        v.setViewVisibility(R.id.row_text, View.VISIBLE)
+                        v.setTextViewText(R.id.row_text, finishLbl)
+                    }
+                    segment != null -> {
+                        val fmt = if (timeFormat == "both" && finishLbl != null) "${segment.format} · $finishLbl" else segment.format
+                        v.setChronometer(R.id.row_chrono, elapsed + segment.chronometerMs, fmt, true)
+                        v.setChronometerCountDown(R.id.row_chrono, true)
+                        v.setViewVisibility(R.id.row_chrono, View.VISIBLE)
+                        v.setViewVisibility(R.id.row_text, View.GONE)
+                    }
+                    else -> {
+                        val txt = if (timeFormat == "both" && finishLbl != null) "${row.staticStatus} · $finishLbl" else row.staticStatus
+                        v.setViewVisibility(R.id.row_chrono, View.GONE)
+                        v.setViewVisibility(R.id.row_text, View.VISIBLE)
+                        v.setTextViewText(R.id.row_text, txt)
+                    }
                 }
             }
             RowKind.COMPLETED, RowKind.IDLE -> {
@@ -832,22 +846,34 @@ class WidgetRenderer(private val context: Context) {
         class Tiles(val rows: List<WidgetRow>, val tone: Int = TONE_GREEN) : ListItem()
     }
 
-    fun listItems(model: WidgetModel, t: Palette): List<ListItem> {
+    fun listItems(
+        model: WidgetModel,
+        t: Palette,
+        style: String = com.snkb.chieftimer.data.StateRepository.WIDGET_STYLE_LIST,
+    ): List<ListItem> {
         val items = mutableListOf<ListItem>()
         fun section(title: CharSequence, pills: List<Int>, rows: List<WidgetRow>, tone: Int) {
             items += ListItem.Header(title, pills)
             rows.take(MAX_BUILDER_ROWS).forEach { items += ListItem.Timer(it, tone) }
         }
-        section(buildersLabel(model, t), listOf(PILL_BITE, PILL_BUILDER), model.builderRows, TONE_GREEN)
-        section(lctx.getString(R.string.widget_lab), listOf(PILL_SOUP, PILL_RESEARCH), model.labRows, TONE_ELIXIR)
-        section(lctx.getString(R.string.widget_pets), listOf(PILL_PET), listOf(model.petRow), TONE_GOLD)
-        val ctTracked = model.clockTower != null && ClockTowerTracking.enabled(context)
-        val bbPills = buildList {
-            if (ctTracked) add(PILL_CLOCKTOWER)
-            if (ctTracked || model.showBuilderBase || model.clockTowerPotion.active) add(PILL_CTPOT)
+        val buildersOnly = style == com.snkb.chieftimer.data.StateRepository.WIDGET_STYLE_BUILDERS
+        val labPetsOnly = style == com.snkb.chieftimer.data.StateRepository.WIDGET_STYLE_LAB_PETS
+        if (!labPetsOnly) {
+            section(buildersLabel(model, t), listOf(PILL_BITE, PILL_BUILDER), model.builderRows, TONE_GREEN)
         }
-        if (model.showBuilderBase || bbPills.isNotEmpty()) {
-            section(lctx.getString(R.string.widget_bb), bbPills, model.bbRows + listOfNotNull(model.starLabRow), TONE_GREEN)
+        if (!buildersOnly) {
+            section(lctx.getString(R.string.widget_lab), listOf(PILL_SOUP, PILL_RESEARCH), model.labRows, TONE_ELIXIR)
+            section(lctx.getString(R.string.widget_pets), listOf(PILL_PET), listOf(model.petRow), TONE_GOLD)
+        }
+        if (!buildersOnly && !labPetsOnly) {
+            val ctTracked = model.clockTower != null && ClockTowerTracking.enabled(context)
+            val bbPills = buildList {
+                if (ctTracked) add(PILL_CLOCKTOWER)
+                if (ctTracked || model.showBuilderBase || model.clockTowerPotion.active) add(PILL_CTPOT)
+            }
+            if (model.showBuilderBase || bbPills.isNotEmpty()) {
+                section(lctx.getString(R.string.widget_bb), bbPills, model.bbRows + listOfNotNull(model.starLabRow), TONE_GREEN)
+            }
         }
         return items
     }
@@ -940,7 +966,7 @@ class WidgetRenderer(private val context: Context) {
         model.topTimers(Int.MAX_VALUE).first.map { ListItem.Timer(it, TONE_GREEN) }
 
     fun timerView(r: WidgetRow, model: WidgetModel, live: Boolean, t: Palette, compact: Boolean = false, tone: Int = TONE_GREEN): RemoteViews =
-        row(r, compact, live, System.currentTimeMillis(), SystemClock.elapsedRealtime(), model.accountTag, t, inList = true, tone = tone)
+        row(r, compact, live, System.currentTimeMillis(), SystemClock.elapsedRealtime(), model.accountTag, t, inList = true, tone = tone, timeFormat = model.widgetTimeFormat)
 
     fun themePalette(theme: String): Palette = palette(theme)
 

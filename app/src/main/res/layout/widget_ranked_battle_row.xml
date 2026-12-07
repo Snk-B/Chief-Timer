@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rk_battle_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="2.5dp"
+    android:background="@drawable/row_slot_tavern"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="7dp"
+    android:paddingTop="3.5dp"
+    android:paddingEnd="7dp"
+    android:paddingBottom="3.5dp">
+
+    <TextView
+        android:id="@+id/rk_b_opp"
+        style="@style/WidgetSmallSans"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="#FFFFFF"
+        android:textSize="10.5dp" />
+
+    <TextView
+        android:id="@+id/rk_b_res"
+        style="@style/WidgetSmallSans"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:singleLine="true"
+        android:textColor="#FFD863"
+        android:textSize="10.5dp"
+        android:textStyle="bold" />
+</LinearLayout>

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent"
+    android:forceDarkAllowed="false"
+    android:padding="3dp"
+    tools:targetApi="29">
+
+    <LinearLayout
+        android:id="@+id/nf_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_panel_tavern_9p"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="6dp">
+
+        <FrameLayout
+            android:id="@+id/nf_icon_slot"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/icon_slot_tavern">
+
+            <ImageView
+                android:id="@+id/nf_icon"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:padding="2.5dp"
+                android:scaleType="fitCenter"
+                android:src="@mipmap/ic_launcher_round" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/nf_name"
+            style="@style/WidgetText.Name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/lilita_one"
+            android:gravity="center"
+            android:maxLines="1"
+            android:shadowColor="#E6000000"
+            android:shadowDy="1"
+            android:shadowRadius="1.5"
+            android:singleLine="true"
+            android:textColor="#FFFFFF"
+            android:textSize="11dp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/nf_name_img"
+            android:layout_width="match_parent"
+            android:layout_height="14dp"
+            android:layout_marginTop="2dp"
+            android:contentDescription="@null"
+            android:scaleType="centerInside"
+            android:visibility="gone" />
+
+        <Chronometer
+            android:id="@+id/nf_chrono"
+            style="@style/WidgetSmallSans"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:shadowColor="#E6000000"
+            android:shadowDy="1"
+            android:shadowRadius="1.5"
+            android:singleLine="true"
+            android:textColor="#FFD863"
+            android:textSize="11.5dp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/nf_text"
+            style="@style/WidgetSmallSans"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:shadowColor="#E6000000"
+            android:shadowDy="1"
+            android:shadowRadius="1.5"
+            android:singleLine="true"
+            android:text="@string/next_free_idle"
+            android:textColor="#FFD863"
+            android:textSize="11.5dp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>

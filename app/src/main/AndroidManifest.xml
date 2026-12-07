@@ -201,6 +201,69 @@
                 android:resource="@xml/overview_widget_info" />
         </receiver>
 
+        <!-- Mini 1x1 / 2x1 Next Free widget (widget/NextFreeWidget.kt) and its configuration screen. -->
+        <receiver
+            android:name=".widget.NextFreeWidgetReceiver"
+            android:exported="true"
+            android:label="@string/next_free_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_free_widget_info" />
+        </receiver>
+        <activity
+            android:name=".widget.NextFreeWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.ChiefTimer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Clan War / CWL widget (widget/WarWidget.kt) and its configuration screen. -->
+        <receiver
+            android:name=".widget.WarWidgetReceiver"
+            android:exported="true"
+            android:label="@string/war_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/war_widget_info" />
+        </receiver>
+        <activity
+            android:name=".widget.WarWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.ChiefTimer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Ranked League widget (widget/RankedWidget.kt) and its configuration screen. -->
+        <receiver
+            android:name=".widget.RankedWidgetReceiver"
+            android:exported="true"
+            android:label="@string/ranked_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ranked_widget_info" />
+        </receiver>
+        <activity
+            android:name=".widget.RankedWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.ChiefTimer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Alerts for the Clash tab's events (notify/EventAlerts.kt). -->
         <receiver
             android:name=".notify.EventAlertReceiver"
@@ -216,6 +279,12 @@
         <!-- Background check for a new app release (update/UpdateCheckJob.kt). -->
         <service
             android:name=".update.UpdateCheckJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Optional periodic refresh for War, CWL, and Ranked data (online/OnlineRefresher.kt). -->
+        <service
+            android:name=".online.OnlineRefreshJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 

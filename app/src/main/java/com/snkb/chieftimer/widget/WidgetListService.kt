@@ -85,7 +85,7 @@ class WidgetListService : RemoteViewsService() {
             items = when {
                 small -> renderer.smallItems(built.first)
                 tiles -> renderer.tileItems(built.first, t, cols)
-                else -> renderer.listItems(built.first, t)
+                else -> renderer.listItems(built.first, t, style ?: com.snkb.chieftimer.data.StateRepository.WIDGET_STYLE_LIST)
             }
         }
 

@@ -219,22 +219,41 @@ private fun WidgetConfigScreen(
                             color = TavernGold,
                             strokeWidth = 4.5f,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            TavernFilterPill(
-                                label = stringResource(R.string.widget_style_list),
-                                selected = selectedStyle == StateRepository.WIDGET_STYLE_LIST,
-                                onClick = { selectedStyle = StateRepository.WIDGET_STYLE_LIST },
-                                modifier = Modifier.weight(1f),
-                            )
-                            TavernFilterPill(
-                                label = stringResource(R.string.widget_style_tiles),
-                                selected = selectedStyle == StateRepository.WIDGET_STYLE_TILES,
-                                onClick = { selectedStyle = StateRepository.WIDGET_STYLE_TILES },
-                                modifier = Modifier.weight(1f),
-                            )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                TavernFilterPill(
+                                    label = stringResource(R.string.widget_style_list),
+                                    selected = selectedStyle == StateRepository.WIDGET_STYLE_LIST,
+                                    onClick = { selectedStyle = StateRepository.WIDGET_STYLE_LIST },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TavernFilterPill(
+                                    label = stringResource(R.string.widget_style_tiles),
+                                    selected = selectedStyle == StateRepository.WIDGET_STYLE_TILES,
+                                    onClick = { selectedStyle = StateRepository.WIDGET_STYLE_TILES },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                TavernFilterPill(
+                                    label = stringResource(R.string.widget_style_builders),
+                                    selected = selectedStyle == StateRepository.WIDGET_STYLE_BUILDERS,
+                                    onClick = { selectedStyle = StateRepository.WIDGET_STYLE_BUILDERS },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TavernFilterPill(
+                                    label = stringResource(R.string.widget_style_lab_pets),
+                                    selected = selectedStyle == StateRepository.WIDGET_STYLE_LAB_PETS,
+                                    onClick = { selectedStyle = StateRepository.WIDGET_STYLE_LAB_PETS },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }
