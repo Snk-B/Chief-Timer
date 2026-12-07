@@ -85,6 +85,7 @@ object OverviewWidgetUpdater {
                 notificationsEnabled = global.notificationsEnabled,
                 liveCountdown = global.liveCountdown,
                 playerName = acctSet.playerName,
+                townHallTheme = acctSet.townHallTheme,
             )
             val model = WidgetModelBuilder.build(
                 state, settings, names, times, now, acct.tag, theme, widgetText, GoldPassStore.reduction(app, acct.tag),
@@ -95,7 +96,7 @@ object OverviewWidgetUpdater {
             r.setTextViewText(R.id.ov_name, listOfNotNull(acct.displayName, thStr).joinToString(" · "))
             r.setTextColor(R.id.ov_name, t.text)
 
-            val thBmp = model.townHall?.let { icons.bitmapForLevel(1000001, it, iconPx) }
+            val thBmp = model.townHall?.let { icons.townHall(it, iconPx, model.townHallTheme) ?: icons.bitmapForLevel(1000001, it, iconPx) }
             if (thBmp != null) {
                 r.setImageViewBitmap(R.id.ov_icon, thBmp)
             } else {

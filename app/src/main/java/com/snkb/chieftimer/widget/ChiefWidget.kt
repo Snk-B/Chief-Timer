@@ -279,6 +279,7 @@ object WidgetUpdater {
             liveCountdown = global.liveCountdown,
             playerName = acctSettings.playerName,
             widgetTimeFormat = global.widgetTimeFormat,
+            townHallTheme = acctSettings.townHallTheme,
         )
         val model = WidgetModelBuilder.build(
             state, settings, Names.get(app), Times.get(app), System.currentTimeMillis() / 1000, tag ?: "",
@@ -332,6 +333,7 @@ object WidgetUpdater {
                     liveCountdown = globalSettings.liveCountdown,
                     playerName = acctSettings.playerName,
                     widgetTimeFormat = globalSettings.widgetTimeFormat,
+                    townHallTheme = acctSettings.townHallTheme,
                 )
                 try {
                     val helperAlert = Notifier.helperAlerts(app)
@@ -467,6 +469,7 @@ object WidgetUpdater {
                     liveCountdown = globalSettings.liveCountdown,
                     playerName = acctSettings.playerName,
                     widgetTimeFormat = globalSettings.widgetTimeFormat,
+                    townHallTheme = acctSettings.townHallTheme,
                 )
 
                 val theme = repo.getWidgetTheme(id)

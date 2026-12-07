@@ -320,8 +320,9 @@ class WidgetRenderer(private val context: Context) {
         }
     }
 
-    private fun bindHeaderTownHall(rv: RemoteViews, townHall: Int?, sizeDp: Int) {
-        val thBmp = icons.bitmapForLevel(1000001, townHall, (sizeDp * density).roundToInt())
+    private fun bindHeaderTownHall(rv: RemoteViews, townHall: Int?, townHallTheme: String?, sizeDp: Int) {
+        val px = (sizeDp * density).roundToInt()
+        val thBmp = townHall?.let { icons.townHall(it, px, townHallTheme) ?: icons.bitmapForLevel(1000001, it, px) }
         if (thBmp != null) {
             rv.setImageViewBitmap(R.id.who_th_icon, thBmp)
             rv.setViewVisibility(R.id.who_th_icon, View.VISIBLE)
@@ -345,7 +346,7 @@ class WidgetRenderer(private val context: Context) {
         rv.setOnClickPendingIntent(R.id.header, openApp)
         rv.setInt(R.id.sync_button, "setBackgroundResource", t.syncButton)
         rv.setOnClickPendingIntent(R.id.sync_button, syncIntent())
-        bindHeaderTownHall(rv, model.townHall, thSizeDp)
+        bindHeaderTownHall(rv, model.townHall, model.townHallTheme, thSizeDp)
         val isSmall = thSizeDp <= 24
         val headerParts = buildList {
             add(WidgetTextImage.Part(model.playerName, if (isSmall) 14f else 16.5f, t.text))

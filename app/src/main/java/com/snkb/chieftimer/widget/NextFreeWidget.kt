@@ -334,9 +334,10 @@ private fun NextFreeConfigScreen(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             items(accounts) { acct ->
                 val isSel = acct.tag == selectedTag
-                val thBmp = remember(acct.townHall) {
+                val thBmp = remember(acct.townHall, acct.townHallTheme) {
                     val px = maxOf(with(density) { 48.dp.roundToPx() }, 140)
-                    WidgetIcons.get(context).bitmapForLevel(1000001, acct.townHall, px)?.asImageBitmap()
+                    val ic = WidgetIcons.get(context)
+                    acct.townHall?.let { ic.townHall(it, px, acct.townHallTheme) ?: ic.bitmapForLevel(1000001, it, px) }?.asImageBitmap()
                 }
                 TavernStoneCard(
                     highlighted = isSel,

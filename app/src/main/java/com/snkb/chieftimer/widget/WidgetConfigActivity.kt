@@ -183,9 +183,10 @@ private fun WidgetConfigScreen(
             ) {
                 items(accounts) { acct ->
                     val isSel = acct.tag == selectedTag
-                    val thBmp = remember(acct.townHall) {
+                    val thBmp = remember(acct.townHall, acct.townHallTheme) {
                         val px = maxOf(with(density) { 52.dp.roundToPx() }, 160)
-                        WidgetIcons.get(context).bitmapForLevel(1000001, acct.townHall, px)?.asImageBitmap()
+                        val ic = WidgetIcons.get(context)
+                        acct.townHall?.let { ic.townHall(it, px, acct.townHallTheme) ?: ic.bitmapForLevel(1000001, it, px) }?.asImageBitmap()
                     }
                     TavernStoneCard(
                         highlighted = isSel,
