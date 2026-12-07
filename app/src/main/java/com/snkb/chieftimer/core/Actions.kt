@@ -106,6 +106,8 @@ data class NoticeText(
     val clockTowerText: String = FinishNotices.CLOCK_TOWER_TEXT,
     val helperReadyTitle: String = FinishNotices.HELPER_READY_TITLE,
     val helperReadyText: String = FinishNotices.HELPER_READY_TEXT,
+    val helperApprenticeReadyTitle: String = FinishNotices.HELPER_APPRENTICE_READY_TITLE,
+    val helperLabReadyTitle: String = FinishNotices.HELPER_LAB_READY_TITLE,
     val bedtimeTitle: String = FinishNotices.BEDTIME_TITLE,
     val bedtimeText: String = FinishNotices.BEDTIME_TEXT,
 ) {
@@ -152,12 +154,33 @@ object FinishNotices {
         val ctKey = ctEnd?.let { "$CLOCK_TOWER_KEY$it" }
         val ctNotice = if (builderBaseAlerts && ctDone && ctKey !in state.notified && ctEnd!! > now - MAX_AGE_SEC)
             listOf(FinishNotice(ctKey!!, text.clockTowerTitle, text.clockTowerText)) else emptyList()
-        // Helper cooldown notice (Apprentice / Lab Assistant / Alchemist share the export's daily cooldown cycle).
-        val helperEnd = if (helperAlerts) helperCooldownEnd(export) else null
-        val helperDone = helperEnd != null && Finish.isDone(helperEnd, now)
-        val helperKey = helperEnd?.let { "$HELPER_READY_KEY$it" }
-        val helperNotice = if (homeAlerts && helperDone && helperKey !in state.notified && helperEnd!! > now - MAX_AGE_SEC)
-            listOf(FinishNotice(helperKey!!, text.helperReadyTitle, text.helperReadyText)) else emptyList()
+        // Per-helper cooldown notices (Apprentice Builder & Lab Assistant get dedicated channels/alerts; fallback for others).
+        val apprentice = export.helper(GameIds.HELPER_BUILDERS_APPRENTICE)
+        val apprenticeEnd = if (helperAlerts && apprentice != null && apprentice.level > 0 && apprentice.cooldown > 0) export.timestamp + apprentice.cooldown else null
+        val apprenticeDone = apprenticeEnd != null && Finish.isDone(apprenticeEnd, now)
+        val apprenticeKey = apprenticeEnd?.let { "$HELPER_APPRENTICE_KEY$it" }
+        val apprenticeNotice = if (homeAlerts && apprenticeDone && apprenticeKey !in state.notified && apprenticeEnd!! > now - MAX_AGE_SEC) {
+            listOf(FinishNotice(apprenticeKey!!, text.helperApprenticeReadyTitle, text.helperReadyText))
+        } else emptyList()
+
+        val labAssistant = export.helper(GameIds.HELPER_LAB_ASSISTANT)
+        val labAsstEnd = if (helperAlerts && labAssistant != null && labAssistant.level > 0 && labAssistant.cooldown > 0) export.timestamp + labAssistant.cooldown else null
+        val labAsstDone = labAsstEnd != null && Finish.isDone(labAsstEnd, now)
+        val labAsstKey = labAsstEnd?.let { "$HELPER_LAB_KEY$it" }
+        val labAsstNotice = if (homeAlerts && labAsstDone && labAsstKey !in state.notified && labAsstEnd!! > now - MAX_AGE_SEC) {
+            listOf(FinishNotice(labAsstKey!!, text.helperLabReadyTitle, text.helperReadyText))
+        } else emptyList()
+
+        val otherHelperEnd = if (helperAlerts) {
+            export.helpers
+                .filter { it.dataId != GameIds.HELPER_BUILDERS_APPRENTICE && it.dataId != GameIds.HELPER_LAB_ASSISTANT && it.level > 0 && it.cooldown > 0 }
+                .minOfOrNull { export.timestamp + it.cooldown }
+        } else null
+        val otherHelperDone = otherHelperEnd != null && Finish.isDone(otherHelperEnd, now)
+        val otherHelperKey = otherHelperEnd?.let { "$HELPER_READY_KEY$it" }
+        val otherHelperNotice = if (homeAlerts && otherHelperDone && otherHelperKey !in state.notified && otherHelperEnd!! > now - MAX_AGE_SEC) {
+            listOf(FinishNotice(otherHelperKey!!, text.helperReadyTitle, text.helperReadyText))
+        } else emptyList()
         // "Still free" reminders: a builder or lab job finished [idleAfterSec] ago and the next sync hasn't replaced it.
         val idleDue = if (idleAfterSec == null) emptyList() else finished
             .filter { (job, _) -> (job.category == JobCategory.BUILDER || job.category == JobCategory.LAB) && !job.isGoblin }
@@ -167,9 +190,14 @@ object FinishNotices {
             .sortedBy { it.second }
             .map { (job, _) -> idleNotice(job, idleAfterSec!!, text) }
         val keys = finished.map { it.first.key }.toSet() +
-            listOfNotNull(ctKey.takeIf { ctDone }, helperKey.takeIf { helperDone }) +
+            listOfNotNull(
+                ctKey.takeIf { ctDone },
+                apprenticeKey.takeIf { apprenticeDone },
+                labAsstKey.takeIf { labAsstDone },
+                otherHelperKey.takeIf { otherHelperDone },
+            ) +
             idleDue.map { IDLE_KEY + it.first.key }
-        return Result(notices + idleNotices + ctNotice + helperNotice, keys)
+        return Result(notices + idleNotices + ctNotice + apprenticeNotice + labAsstNotice + otherHelperNotice, keys)
     }
 
     /** Builder Base (night village) builders and the Star Laboratory; everything else is the home village. */
@@ -191,7 +219,11 @@ object FinishNotices {
     const val CLOCK_TOWER_TITLE = "Clock Tower ready"
     const val CLOCK_TOWER_TEXT = "Its cooldown is over, you can boost the Builder Base again."
     const val HELPER_READY_KEY = "helper:"
+    const val HELPER_APPRENTICE_KEY = "helper:apprentice:"
+    const val HELPER_LAB_KEY = "helper:lab:"
     const val HELPER_READY_TITLE = "Helpers ready"
+    const val HELPER_APPRENTICE_READY_TITLE = "Builder's Apprentice ready"
+    const val HELPER_LAB_READY_TITLE = "Lab Assistant ready"
     const val HELPER_READY_TEXT = "Your Apprentice Builder, Lab Assistant or Alchemist is ready to assign."
     const val BEDTIME_KEY = "bedtime:"
     const val BEDTIME_TITLE = "Bedtime upgrade check"
@@ -266,12 +298,14 @@ object FinishNotices {
         val export = state.export ?: return null
         val engine = TimerEngine(settings.boosts)
         val ct = if (clockTowerAlert) clockTowerEnd(export) else null
-        val helper = if (helperAlerts) helperCooldownEnd(export) else null
+        val helperEnds = if (helperAlerts) {
+            export.helpers.filter { it.level > 0 && it.cooldown > 0 }.map { export.timestamp + it.cooldown }
+        } else emptyList()
         val finishes = export.jobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
         val idle = if (idleAfterSec == null) emptyList() else finishes
             .filter { (job, _) -> (job.category == JobCategory.BUILDER || job.category == JobCategory.LAB) && !job.isGoblin }
             .map { it.second + idleAfterSec }
-        return (finishes.map { it.second } + idle + listOfNotNull(ct, helper))
+        return (finishes.map { it.second } + idle + helperEnds + listOfNotNull(ct))
             .filter { !Finish.isDone(it, now) }.minOrNull()
     }
 

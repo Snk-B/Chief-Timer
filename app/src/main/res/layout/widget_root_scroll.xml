@@ -50,6 +50,15 @@
                 android:textColor="#FFFFFF"
                 android:textSize="16.5dp" />
 
+            <ImageView
+                android:id="@+id/who_img"
+                android:layout_width="0dp"
+                android:layout_height="22dp"
+                android:layout_weight="1"
+                android:contentDescription="@null"
+                android:scaleType="fitStart"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/sync_button"
                 android:layout_width="wrap_content"

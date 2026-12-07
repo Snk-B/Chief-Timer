@@ -186,6 +186,15 @@ class RoadmapListService : RemoteViewsService() {
                 is RoadmapListItem.Section -> RemoteViews(context.packageName, R.layout.widget_roadmap_section).apply {
                     setTextViewText(R.id.rm_sec_title, item.title)
                     setTextColor(R.id.rm_sec_title, t.gold)
+                    WidgetTextImage.apply(
+                        context,
+                        this,
+                        R.id.rm_sec_title,
+                        R.id.rm_sec_title_img,
+                        listOf(WidgetTextImage.Part(item.title, 11.5f, t.gold)),
+                        maxWidthDp = 180f,
+                        heightDp = 15f,
+                    )
                     setTextViewText(R.id.rm_sec_sub, item.subtitle)
                     setTextColor(R.id.rm_sec_sub, t.sub)
                 }
@@ -208,6 +217,7 @@ class RoadmapListService : RemoteViewsService() {
                         setTextColor(R.id.rm_slot, t.gold)
                         setTextViewText(R.id.rm_title, item.name)
                         setTextColor(R.id.rm_title, t.text)
+                        WidgetTextImage.apply(context, this, R.id.rm_title, R.id.rm_title_img, listOf(WidgetTextImage.Part(item.name, 13f, t.text)), maxWidthDp = 175f, heightDp = 17f)
                         setTextViewText(R.id.rm_level, item.levelText)
                         setTextColor(R.id.rm_level, t.gold)
                         setTextViewText(R.id.rm_sub, item.subtitle)
@@ -430,6 +440,9 @@ object RoadmapWidgetUpdater {
         for (id in ids) {
             val data = buildForWidget(app, id)
             val pal = renderer.palette(data.theme)
+            val font = com.snkb.chieftimer.ui.theme.AppFontStore.get(app)
+            val widgetFont = com.snkb.chieftimer.ui.theme.AppFontStore.widgetUsesAppFont(app)
+            val winter = WinterVillageGate.active(app)
             val signature = Objects.hash(
                 data.roadmap?.townHall,
                 data.roadmap?.style,
@@ -442,6 +455,9 @@ object RoadmapWidgetUpdater {
                 data.name,
                 data.townHallTheme,
                 data.multipleAccounts,
+                font,
+                widgetFont,
+                winter,
                 Locale.getDefault(),
             )
             if (!force && lastDrawn[id] == signature) continue
@@ -488,7 +504,9 @@ object RoadmapWidgetUpdater {
         rv.setOnClickPendingIntent(R.id.panel, openRoadmap)
 
         if (roadmap == null || data.rows.isEmpty()) {
-            rv.setTextViewText(R.id.who, listOfNotNull(data.name, ctx.getString(R.string.roadmap_widget_name)).joinToString(" · "))
+            val emptyHead = listOfNotNull(data.name, ctx.getString(R.string.roadmap_widget_name)).joinToString(" · ")
+            rv.setTextViewText(R.id.who, emptyHead)
+            WidgetTextImage.apply(context, rv, R.id.who, R.id.who_img, listOf(WidgetTextImage.Part(emptyHead, 15.5f, t.text)), maxWidthDp = 200f, heightDp = 21f)
             rv.setViewVisibility(R.id.roadmap_style_pill, View.GONE)
             rv.setViewVisibility(R.id.list, View.GONE)
             rv.setViewVisibility(R.id.roadmap_footer_divider, View.GONE)
@@ -511,6 +529,12 @@ object RoadmapWidgetUpdater {
         titleSb.setSpan(ForegroundColorSpan(t.gold), thStart, titleSb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         if (data.multipleAccounts) titleSb.append(" ⇄")
         rv.setTextViewText(R.id.who, titleSb)
+        val titleParts = buildList {
+            add(WidgetTextImage.Part(data.name ?: "Chief", 15.5f, t.text))
+            add(WidgetTextImage.Part(" · $thPrefix", 12.5f, t.gold))
+            if (data.multipleAccounts) add(WidgetTextImage.Part(" ⇄", 12.5f, t.sub))
+        }
+        WidgetTextImage.apply(context, rv, R.id.who, R.id.who_img, titleParts, maxWidthDp = 180f, heightDp = 21f)
 
         val styleName = ctx.getString(
             when (roadmap.style) {
@@ -554,10 +578,9 @@ object RoadmapWidgetUpdater {
                 .setAction(ChiefWidgetReceiver.ACTION_SWITCH_ROADMAP_ACCOUNT)
                 .putExtra(ChiefWidgetReceiver.EXTRA_WIDGET_ID, appWidgetId)
                 .setData(Uri.parse("chieftimer://roadmap/switch/$appWidgetId"))
-            rv.setOnClickPendingIntent(
-                R.id.who,
-                PendingIntent.getBroadcast(context, appWidgetId + 80_000, sw, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
-            )
+            val swPi = PendingIntent.getBroadcast(context, appWidgetId + 80_000, sw, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            rv.setOnClickPendingIntent(R.id.who, swPi)
+            rv.setOnClickPendingIntent(R.id.who_img, swPi)
         }
 
         attachList(context, rv, appWidgetId, data.rows, data.theme, openRoadmap)
@@ -712,7 +735,13 @@ class RoadmapWidgetConfigActivity : ComponentActivity() {
                                     )
                                     ThemeSelectorGrid(
                                         selectedTheme = selectedTheme,
-                                        onSelect = { selectedTheme = it },
+                                        onSelect = { key ->
+                                            if (com.snkb.chieftimer.core.WinterVillage.isWinter(key)) {
+                                                WinterVillageGate.rememberPrevious(context, appWidgetId, selectedTheme)
+                                            }
+                                            selectedTheme = key
+                                        },
+                                        includeWinter = WinterVillageGate.active(context),
                                     )
                                 }
                             }

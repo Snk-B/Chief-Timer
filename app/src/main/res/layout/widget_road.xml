@@ -47,6 +47,15 @@
                 android:singleLine="true"
                 android:textColor="#FFFFFF"
                 android:textSize="14.5dp" />
+
+            <ImageView
+                android:id="@+id/who_img"
+                android:layout_width="0dp"
+                android:layout_height="20dp"
+                android:layout_weight="1"
+                android:contentDescription="@null"
+                android:scaleType="fitStart"
+                android:visibility="gone" />
         </LinearLayout>
 
         <TextView

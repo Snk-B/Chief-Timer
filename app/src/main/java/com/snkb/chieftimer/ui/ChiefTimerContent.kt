@@ -242,6 +242,24 @@ fun ChiefTimerContent(
 
     val developerOpenState = rememberSaveable { mutableStateOf(false) }
     var developerOpen by developerOpenState
+    var previewMaxedSheet by remember { mutableStateOf(false) }
+    var previewWinterPrompt by remember { mutableStateOf(false) }
+    val activePlayerName = accounts.firstOrNull { it.tag == selectedTag }?.displayName ?: settings.playerName.orEmpty()
+    VillageMaxedGate(
+        export = state.export,
+        accountTag = selectedTag,
+        playerName = activePlayerName,
+        ecoAnimations = settings.ecoAnimations,
+        forceTest = previewMaxedSheet,
+        onTestDone = { previewMaxedSheet = false },
+    )
+    WinterThemePrompt(
+        blocked = !quickSetupDone || developerOpen,
+        test = previewWinterPrompt,
+        settings = settings,
+        onSettingsChange = onSettingsChange,
+        onTestDone = { previewWinterPrompt = false },
+    )
     val tapScope = rememberCoroutineScope()
     val view = androidx.compose.ui.platform.LocalView.current
     val pager = rememberPagerState { Page.entries.size }
@@ -515,6 +533,7 @@ fun ChiefTimerContent(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        SnowfallOverlay(ecoAnimations = settings.ecoAnimations)
         if (ScrollBlurAdvice.suggest) {
             AlertDialog(
                 onDismissRequest = { ScrollBlurAdvice.answered(setupContext) },
@@ -535,7 +554,13 @@ fun ChiefTimerContent(
                 },
             )
         }
-        if (developerOpen) DeveloperOptionsScreen(selectedTag, log, onClose = { developerOpen = false })
+        if (developerOpen) DeveloperOptionsScreen(
+            selectedTag = selectedTag,
+            log = log,
+            onPreviewMaxed = { previewMaxedSheet = true },
+            onPreviewWinterPrompt = { previewWinterPrompt = true },
+            onClose = { developerOpen = false },
+        )
     }
     }
 }
@@ -740,12 +765,14 @@ private fun TavernTopHeaderBar(
                     .titleEasterEgg(),
             ) { i ->
                 val shown = Destination.entries[i]
-                ClashOutlinedText(
-                    text = if (shown == Destination.TIMERS) stringResource(R.string.app_name) else stringResource(shown.labelRes),
-                    fontSize = 23.sp,
-                    color = Color.White,
-                    strokeWidth = 6f,
-                )
+                HeaderWithSeasonDecor(showDecor = shown == Destination.TIMERS) {
+                    ClashOutlinedText(
+                        text = if (shown == Destination.TIMERS) stringResource(R.string.app_name) else stringResource(shown.labelRes),
+                        fontSize = 23.sp,
+                        color = Color.White,
+                        strokeWidth = 6f,
+                    )
+                }
             }
 
             Row(
@@ -1701,6 +1728,7 @@ private fun TavernBottomNavBar(
                                                 color = labelColor,
                                                 strokeWidth = if (selected) 4.4f else 3.4f,
                                                 maxLines = 1,
+                                                autoShrink = true,
                                             )
                                         }
                                     }
@@ -1890,6 +1918,7 @@ private fun TavernBottomNavBar(
                                     color = labelColor,
                                     strokeWidth = if (selected) 4.4f else 3.4f,
                                     maxLines = 1,
+                                    autoShrink = true,
                                 )
                             }
                         }
@@ -1969,6 +1998,7 @@ private fun TavernSideNavRail(
                         color = if (selected) TavernGoldLight else secondaryColor,
                         strokeWidth = 3.5f,
                         maxLines = 1,
+                        autoShrink = true,
                     )
                 }
             }

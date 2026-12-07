@@ -180,6 +180,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        com.snkb.chieftimer.ui.SnowTouch.x = ev.x
+        com.snkb.chieftimer.ui.SnowTouch.y = ev.y
+        com.snkb.chieftimer.ui.SnowTouch.down = ev.actionMasked != android.view.MotionEvent.ACTION_UP &&
+            ev.actionMasked != android.view.MotionEvent.ACTION_CANCEL
+        return super.dispatchTouchEvent(ev)
+    }
+
     companion object {
         const val EXTRA_SYNC_NOW = "sync_now"
         const val EXTRA_SELECT_TAG = "select_tag"

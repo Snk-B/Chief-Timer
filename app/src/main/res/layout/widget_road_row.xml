@@ -72,6 +72,15 @@
                 android:singleLine="true"
                 android:textColor="#FFD863"
                 android:textSize="13dp" />
+
+            <ImageView
+                android:id="@+id/value_img"
+                android:layout_width="match_parent"
+                android:layout_height="15dp"
+                android:layout_marginTop="1dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
     </FrameLayout>

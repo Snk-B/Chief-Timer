@@ -115,6 +115,40 @@ class WidgetRenderer(private val context: Context) {
 
     /** Taverna Clash, Taverna Escura, Material You (3D Dynamic), or Material AMOLED (#000000 3D Dynamic). */
     internal fun palette(theme: String): Palette {
+        if (com.snkb.chieftimer.core.WinterVillage.isWinter(theme)) {
+            if (!WinterVillageGate.active(context)) {
+                return palette(WinterVillageGate.previous(context, 0))
+            }
+            return Palette(
+                panel = R.drawable.widget_panel_xmas,
+                headerBg = R.drawable.widget_header_xmas,
+                rowSlot = R.drawable.row_slot_xmas,
+                rowDone = R.drawable.row_done_xmas,
+                pillOn = R.drawable.pill_on_xmas,
+                pillOff = R.drawable.pill_off_xmas,
+                iconSlot = R.drawable.icon_slot_xmas,
+                syncButton = R.drawable.btn_sync_xmas,
+                plusButton = R.drawable.btn_plus_xmas,
+                helperButton = R.drawable.btn_helper_xmas,
+                text = 0xFFF4FAFF.toInt(),
+                sub = 0xFFCBE6FA.toInt(),
+                gold = 0xFFFFE082.toInt(),
+                goblin = 0xFF80ED99.toInt(),
+                idle = 0xFFF4FAFF.toInt(),
+                error = 0xFFFF8A80.toInt(),
+                syncText = 0xFFFFFFFF.toInt(),
+                isMaterial = false,
+                pillTextOn = 0xFF102235.toInt(),
+                ringRim = 0x80BAE6FD.toInt(),
+                ringBg = 0x99102235.toInt(),
+                ringPrimaryTop = 0xFF74F043.toInt(),
+                ringPrimaryBot = 0xFF259918.toInt(),
+                ringSecondaryTop = 0xFFFA78FF.toInt(),
+                ringSecondaryBot = 0xFF8E1DC4.toInt(),
+                ringTertiaryTop = 0xFFFFE47A.toInt(),
+                ringTertiaryBot = 0xFFC98314.toInt(),
+            )
+        }
         if (theme == "liquid_glass") {
             return Palette(
                 panel = R.drawable.widget_panel_liquid_glass,
@@ -311,14 +345,34 @@ class WidgetRenderer(private val context: Context) {
         rv.setInt(R.id.sync_button, "setBackgroundResource", t.syncButton)
         rv.setOnClickPendingIntent(R.id.sync_button, syncIntent())
         bindHeaderTownHall(rv, model.townHall, thSizeDp)
+        val isSmall = thSizeDp <= 24
+        val headerParts = buildList {
+            add(WidgetTextImage.Part(model.playerName, if (isSmall) 14f else 16.5f, t.text))
+            model.townHall?.let { th ->
+                val prefix = if (lctx.resources.configuration.locales[0]?.language == "pt") " · CV$th" else " · TH$th"
+                add(WidgetTextImage.Part(prefix, if (isSmall) 11.5f else 13.5f, t.gold))
+            }
+            if (multipleAccounts) add(WidgetTextImage.Part(" ⇄", if (isSmall) 11.5f else 13.5f, t.sub))
+        }
         rv.setTextViewText(R.id.who, title(model, t, multipleAccounts))
         rv.setTextColor(R.id.who, t.text)
+        WidgetTextImage.apply(
+            context,
+            rv,
+            R.id.who,
+            R.id.who_img,
+            headerParts,
+            maxWidthDp = 210f,
+            heightDp = if (isSmall) 19f else 22f,
+        )
         if (multipleAccounts && appWidgetId > 0) {
             val sw = switchAccountIntent(appWidgetId)
             rv.setOnClickPendingIntent(R.id.who, sw)
+            rv.setOnClickPendingIntent(R.id.who_img, sw)
             rv.setOnClickPendingIntent(R.id.who_th_icon, sw)
         } else {
             rv.setOnClickPendingIntent(R.id.who, openApp)
+            rv.setOnClickPendingIntent(R.id.who_img, openApp)
             rv.setOnClickPendingIntent(R.id.who_th_icon, openApp)
         }
     }
@@ -657,6 +711,22 @@ class WidgetRenderer(private val context: Context) {
         }
         v.setTextViewText(R.id.row_name, fullTitle)
         v.setTextColor(R.id.row_name, t.text)
+        val rowParts = buildList {
+            add(WidgetTextImage.Part(row.name, if (compact) 11.5f else 12.5f, t.text))
+            if (row.levelText != null) {
+                val lvlStr = if (row.showArrow) "  \u2192 ${row.levelText}" else " ${row.levelText}"
+                add(WidgetTextImage.Part(lvlStr, if (compact) 10f else 11f, t.gold))
+            }
+        }
+        WidgetTextImage.apply(
+            context,
+            v,
+            R.id.row_name,
+            R.id.row_name_img,
+            rowParts,
+            maxWidthDp = 200f,
+            heightDp = if (compact) 15f else 16f,
+        )
         v.setTextColor(R.id.row_pct, if (t.isMaterial) t.gold else 0xFFFFE89E.toInt())
         v.setTextColor(R.id.row_chrono, t.text)
         v.setTextColor(R.id.row_text, t.gold)
@@ -818,7 +888,17 @@ class WidgetRenderer(private val context: Context) {
         val v = RemoteViews(pkg, R.layout.widget_list_header)
         v.setTextViewText(R.id.hdr_label, h.title)
         v.setTextColor(R.id.hdr_label, t.gold)
+        WidgetTextImage.apply(
+            context,
+            v,
+            R.id.hdr_label,
+            R.id.hdr_label_img,
+            listOf(WidgetTextImage.Part(h.title.toString(), 11.5f, t.gold)),
+            maxWidthDp = 170f,
+            heightDp = 15f,
+        )
         tap(v, R.id.hdr_label, WidgetActions.OPEN, "app", model.accountTag, true)
+        tap(v, R.id.hdr_label_img, WidgetActions.OPEN, "app", model.accountTag, true)
         for (slot in h.pills) when (slot) {
             PILL_CLOCKTOWER -> model.clockTower?.let { ct ->
                 val bmp = icons.bitmapForLevel(GameIds.CLOCK_TOWER, ct.level, (14 * density).roundToInt())

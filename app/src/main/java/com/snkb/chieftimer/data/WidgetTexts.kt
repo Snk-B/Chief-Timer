@@ -61,6 +61,8 @@ object WidgetTexts {
             clockTowerText = r.getString(R.string.notif_clock_ready_text),
             helperReadyTitle = r.getString(R.string.notif_helper_ready_title),
             helperReadyText = r.getString(R.string.notif_helper_ready_text),
+            helperApprenticeReadyTitle = r.getString(R.string.notif_helper_apprentice_ready),
+            helperLabReadyTitle = r.getString(R.string.notif_helper_lab_ready),
             bedtimeTitle = r.getString(R.string.notif_bedtime_title),
             bedtimeText = r.getString(R.string.notif_bedtime_text),
         )

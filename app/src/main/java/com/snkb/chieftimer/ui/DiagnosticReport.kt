@@ -55,6 +55,7 @@ object DiagnosticReport {
     fun build(context: Context, state: AppState, model: WidgetModel, log: SyncLog, now: Long): String = buildString {
         appendLine("Chief Timer diagnostic report")
         appendLine("App: ${appVersion(context)}")
+        appendLine("Font: ${com.snkb.chieftimer.ui.theme.AppFontStore.get(context).key}")
         appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
         appendLine("Time: ${formatTimestamp(now)}")

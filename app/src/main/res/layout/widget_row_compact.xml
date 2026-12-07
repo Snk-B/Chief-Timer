@@ -117,6 +117,15 @@
                         android:textSize="11.5dp" />
 
                     <ImageView
+                        android:id="@+id/row_name_img"
+                        android:layout_width="0dp"
+                        android:layout_height="15dp"
+                        android:layout_weight="1"
+                        android:contentDescription="@null"
+                        android:scaleType="fitStart"
+                        android:visibility="gone" />
+
+                    <ImageView
                         android:id="@+id/row_arrow"
                         android:layout_width="8dp"
                         android:layout_height="8dp"

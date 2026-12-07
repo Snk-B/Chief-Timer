@@ -48,6 +48,15 @@
                 android:textSize="15.5dp"
                 android:textStyle="bold" />
 
+            <ImageView
+                android:id="@+id/who_img"
+                android:layout_width="0dp"
+                android:layout_height="21dp"
+                android:layout_weight="1"
+                android:contentDescription="@null"
+                android:scaleType="fitStart"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/roadmap_style_pill"
                 style="@style/WidgetText"

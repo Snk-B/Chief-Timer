@@ -1,5 +1,9 @@
 package com.snkb.chieftimer.ui
 
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,12 +17,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -33,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +74,7 @@ import com.snkb.chieftimer.core.WidgetModel
 import com.snkb.chieftimer.core.formatTimestamp
 import com.snkb.chieftimer.data.MaxDataStore
 import com.snkb.chieftimer.data.Names
+import com.snkb.chieftimer.notify.Notifier
 import com.snkb.chieftimer.sync.SleepStore
 import com.snkb.chieftimer.ui.theme.LocalChiefPalette
 import com.snkb.chieftimer.ui.theme.TavernGold
@@ -79,6 +92,8 @@ internal fun HelperCooldownRow(export: VillageExport?, nowState: State<Long>) {
     // Snapshot the unlocked helper list once per export so icons and grid containers never recompose on 1s ticks.
     val statuses = remember(export) { StrategyPlanner.helperStatuses(export, 0L) }
     if (statuses.isEmpty()) return
+
+    var selectedHelper by remember { mutableStateOf<HelperStatus?>(null) }
 
     val rows = remember(statuses) {
         if (statuses.size > 3) statuses.chunked(2) else listOf(statuses)
@@ -104,6 +119,7 @@ internal fun HelperCooldownRow(export: VillageExport?, nowState: State<Long>) {
                             dayUnit = dayUnit,
                             trackBg = pal.barTrackBg,
                             trackRim = pal.barTrackRim,
+                            onClick = { selectedHelper = h },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -114,6 +130,32 @@ internal fun HelperCooldownRow(export: VillageExport?, nowState: State<Long>) {
             }
         }
     }
+
+    selectedHelper?.let { h ->
+        HelperDetailSheet(
+            helper = h,
+            nowState = nowState,
+            dayUnit = dayUnit,
+            onDismiss = { selectedHelper = null },
+        )
+    }
+}
+
+private fun helperAssetPath(role: HelperRole): String = when (role) {
+    HelperRole.APPRENTICE -> "helpers/apprentice.webp"
+    HelperRole.LAB_ASSISTANT -> "helpers/lab_assistant.webp"
+    HelperRole.ALCHEMIST -> "helpers/alchemist.webp"
+    HelperRole.PROSPECTOR -> "helpers/prospector.webp"
+}
+
+@Composable
+private fun rememberHelperPortrait(role: HelperRole): ImageBitmap? {
+    val context = LocalContext.current
+    return remember(role) {
+        runCatching {
+            context.assets.open(helperAssetPath(role)).use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+        }.getOrNull()
+    }
 }
 
 @Composable
@@ -123,9 +165,10 @@ private fun HelperStatusCell(
     dayUnit: String,
     trackBg: Color,
     trackRim: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bmp = rememberGameIcon(h.dataId, null, 24.dp)
+    val portrait = rememberHelperPortrait(h.role) ?: rememberGameIcon(h.dataId, null, 24.dp)
     val isReady by remember(nowState, h.readyAt) {
         derivedStateOf { h.readyAt <= 0L || nowState.value >= h.readyAt }
     }
@@ -134,6 +177,7 @@ private fun HelperStatusCell(
             .clip(RoundedCornerShape(10.dp))
             .background(trackBg)
             .border(1.dp, if (isReady) TavernGreenLight.copy(alpha = 0.7f) else trackRim, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -142,8 +186,8 @@ private fun HelperStatusCell(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         ) {
-            if (bmp != null) {
-                Image(bmp, contentDescription = null, filterQuality = FilterQuality.High, modifier = Modifier.size(18.dp))
+            if (portrait != null) {
+                Image(portrait, contentDescription = null, filterQuality = FilterQuality.High, modifier = Modifier.size(20.dp))
             }
             Text(
                 text = stringResource(helperRoleShortRes(h.role)),
@@ -199,6 +243,110 @@ private fun helperRoleShortRes(role: HelperRole): Int = when (role) {
     HelperRole.LAB_ASSISTANT -> R.string.helper_lab_short
     HelperRole.ALCHEMIST -> R.string.helper_alchemist_short
     HelperRole.PROSPECTOR -> R.string.helper_prospector_short
+}
+
+private fun helperRoleFullRes(role: HelperRole): Int = when (role) {
+    HelperRole.APPRENTICE -> R.string.helper_apprentice
+    HelperRole.LAB_ASSISTANT -> R.string.helper_lab_assistant
+    HelperRole.ALCHEMIST -> R.string.helper_alchemist
+    HelperRole.PROSPECTOR -> R.string.helper_prospector
+}
+
+private fun helperDescRes(role: HelperRole): Int = when (role) {
+    HelperRole.APPRENTICE -> R.string.helper_desc_apprentice
+    HelperRole.LAB_ASSISTANT -> R.string.helper_desc_lab_assistant
+    HelperRole.ALCHEMIST -> R.string.helper_desc_alchemist
+    HelperRole.PROSPECTOR -> R.string.helper_desc_prospector
+}
+
+private fun openHelperChannelSettings(context: Context, role: HelperRole) {
+    val channelId = when (role) {
+        HelperRole.APPRENTICE -> Notifier.CHANNEL_HELPER_APPRENTICE
+        HelperRole.LAB_ASSISTANT -> Notifier.CHANNEL_HELPER_LAB
+        else -> return
+    }
+    Notifier.ensureChannel(context)
+    val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HelperDetailSheet(
+    helper: HelperStatus,
+    nowState: State<Long>,
+    dayUnit: String,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val pal = LocalChiefPalette.current
+    val portrait = rememberHelperPortrait(helper.role) ?: rememberGameIcon(helper.dataId, null, 72.dp)
+    val rem = (helper.readyAt - nowState.value).coerceAtLeast(0L)
+    val isReady = rem <= 0L
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = pal.cardMid,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (portrait != null) {
+                Image(
+                    bitmap = portrait,
+                    contentDescription = null,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier.size(72.dp),
+                )
+            }
+            Text(
+                text = stringResource(helperRoleFullRes(helper.role)),
+                style = MaterialTheme.typography.headlineSmall,
+                color = pal.accentLight,
+            )
+            Text(
+                text = stringResource(R.string.helper_level_n, helper.level),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(helperDescRes(helper.role)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = if (isReady) {
+                    stringResource(R.string.helper_ready_now)
+                } else {
+                    "${stringResource(R.string.helper_ready_in, Countdown.text(rem, dayUnit))} · ${formatTimestamp(helper.readyAt)}"
+                },
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = if (isReady) TavernGreenLight else TavernGoldLight,
+                textAlign = TextAlign.Center,
+            )
+            if (helper.role == HelperRole.APPRENTICE || helper.role == HelperRole.LAB_ASSISTANT) {
+                OutlinedButton(
+                    onClick = { openHelperChannelSettings(context, helper.role) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.helper_channel_settings))
+                }
+            }
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
+    }
 }
 
 /**

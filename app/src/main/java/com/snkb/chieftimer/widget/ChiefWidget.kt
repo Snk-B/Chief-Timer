@@ -96,6 +96,13 @@ class WidgetInternalReceiver : BroadcastReceiver() {
         when (intent.action) {
             ChiefWidgetReceiver.ACTION_TICK -> WidgetReceiverDispatch.refresh(this, context, "widget")
             ChiefWidgetReceiver.ACTION_FINISH -> WidgetReceiverDispatch.refresh(this, context, "alarm")
+            WinterVillageWorker.ACTION_WINTER_END -> {
+                WidgetReceiverDispatch.runAsync(this) {
+                    runCatching { com.snkb.chieftimer.sync.SyncRunner.refreshWidgets(context.applicationContext, "winter") }
+                    runCatching { RoadWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                    runCatching { RoadmapWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                }
+            }
             ChiefWidgetReceiver.ACTION_TAP -> {
                 val action = intent.data?.pathSegments?.getOrNull(0)
                 if (action == com.snkb.chieftimer.core.WidgetActions.OPEN) {
@@ -306,7 +313,19 @@ object WidgetUpdater {
                     }
                     if (fresh.isNotEmpty()) {
                         if (globalSettings.notificationsEnabled) {
-                            val posted = Notifier.post(app, fresh, acct.displayName, acct.tag, accounts.size > 1)
+                            val jobArt = state.export?.jobs?.associate { job ->
+                                job.key to (listOf(job.dataId) to job.targetLevel)
+                            }.orEmpty()
+                            val posted = Notifier.post(
+                                app,
+                                fresh,
+                                acct.displayName,
+                                acct.tag,
+                                accounts.size > 1,
+                                labLevel = state.export?.labLevel,
+                                petHouseLevel = state.export?.ownedLevels?.get(1000068)?.maxOrNull(),
+                                jobArt = jobArt,
+                            )
                             repo.log(source, null, if (posted) "Notified (${acct.tag}): " + fresh.joinToString("; ") { it.title }
                                 else "Not notified (notifications are blocked for the app): " + fresh.joinToString("; ") { it.title })
                         } else {

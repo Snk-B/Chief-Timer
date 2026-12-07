@@ -1,4 +1,8 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
 
 package com.snkb.chieftimer.ui
 
@@ -16,6 +20,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -51,7 +57,13 @@ import com.snkb.chieftimer.sync.LiveUpdateAlert
 
 /** Hidden developer options. Opened by tapping the Support tab 11 times in 4 seconds; leaving the page hides it again. */
 @Composable
-fun DeveloperOptionsScreen(selectedTag: String?, log: SyncLog, onClose: () -> Unit) {
+fun DeveloperOptionsScreen(
+    selectedTag: String?,
+    log: SyncLog,
+    onPreviewMaxed: () -> Unit = {},
+    onPreviewWinterPrompt: () -> Unit = {},
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     BackHandler(onBack = onClose)
@@ -196,6 +208,8 @@ fun DeveloperOptionsScreen(selectedTag: String?, log: SyncLog, onClose: () -> Un
                         Triple("Upgrade finished: alarm volume, passes Do Not Disturb", n.CHANNEL_ID, "finish_sound"),
                         Triple("Clock Tower ready: notification volume", n.CHANNEL_CLOCK_QUIET, "clock_tower_ready"),
                         Triple("Clock Tower ready: alarm volume, passes Do Not Disturb", n.CHANNEL_CLOCK, "clock_tower_ready"),
+                        Triple("Builder's Apprentice ready", n.CHANNEL_HELPER_APPRENTICE, "finish_sound"),
+                        Triple("Lab Assistant ready", n.CHANNEL_HELPER_LAB, "finish_sound"),
                     )
                     rows.forEachIndexed { i, (label, channel, file) ->
                         Text(label, style = MaterialTheme.typography.bodyMedium)
@@ -214,6 +228,65 @@ fun DeveloperOptionsScreen(selectedTag: String?, log: SyncLog, onClose: () -> Un
                             .forEachIndexed { i, f -> OutlinedButton(onClick = { play(raw(f)) }) { Text("${i + 1}") } }
                     }
                     if (blocked) Text(stringResource(R.string.ev_settings_blocked), style = MaterialTheme.typography.bodySmall)
+                }
+
+                CollapsibleCard("Update history", "dev_updates") {
+                    val history = remember { com.snkb.chieftimer.data.UpdateHistoryStore.entries(context) }
+                    if (history.isEmpty()) {
+                        Text("No version history recorded yet.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        history.forEach { e ->
+                            Text(
+                                "v${e.versionName} (${e.versionCode}) — ${com.snkb.chieftimer.core.formatTimestamp(e.atSec)}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onClose()
+                            onPreviewMaxed()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Preview maxed village sheet")
+                    }
+                }
+
+                CollapsibleCard("Seasonal", "dev_seasonal") {
+                    var decor by remember { mutableStateOf(com.snkb.chieftimer.widget.WinterVillageGate.forcedDecor(context)) }
+                    Text("Header decorations", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.snkb.chieftimer.core.Decor.entries.forEach { d ->
+                            FilterChip(
+                                selected = decor == d,
+                                onClick = {
+                                    decor = if (decor == d) null else d
+                                    com.snkb.chieftimer.widget.WinterVillageGate.setForcedDecor(context, decor)
+                                },
+                                label = { Text(d.label) },
+                            )
+                        }
+                    }
+                    var forcedWinter by remember { mutableStateOf(com.snkb.chieftimer.widget.WinterVillageGate.forcedWinter(context)) }
+                    SwitchRow("Preview Winter Village (Dec 20–26)", forcedWinter) { on ->
+                        forcedWinter = on
+                        com.snkb.chieftimer.widget.WinterVillageGate.setForcedWinter(context, on)
+                        scope.launch {
+                            runCatching { SyncRunner.refreshWidgets(context.applicationContext, "winter") }
+                            runCatching { com.snkb.chieftimer.widget.RoadWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                            runCatching { com.snkb.chieftimer.widget.RoadmapWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onClose()
+                            onPreviewWinterPrompt()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Preview Winter theme offer")
+                    }
                 }
 
                 CollapsibleCard("${stringResource(R.string.support_recent_activity)} (${log.entries.size})", "dev_activity") {

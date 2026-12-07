@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -602,6 +603,8 @@ private fun Chief3DPalette.toColorScheme(): ColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFFDAD6),
 )
 
+val LocalAppFont = staticCompositionLocalOf { AppFont.CLASH }
+
 @Composable
 fun ChiefTimerTheme(
     themeKey: String = ChiefThemeMode.CLASH.key,
@@ -618,14 +621,19 @@ fun ChiefTimerTheme(
     }
     val palette = Chief3DPalette.resolve(context, resolvedMode)
     val scheme = palette.toColorScheme()
+    val appFont = AppFontStore.get(context)
+    val typography = remember(appFont) {
+        appTypography(AppFontStore.family(context, appFont), AppFontStore.scale(appFont))
+    }
     MaterialExpressiveTheme(
         colorScheme = scheme,
-        typography = Typography,
+        typography = typography,
     ) {
         CompositionLocalProvider(
             LocalContentColor provides scheme.onSurface,
             LocalChiefPalette provides palette,
             LocalTavernDark provides palette.isDark,
+            LocalAppFont provides appFont,
         ) {
             content()
         }

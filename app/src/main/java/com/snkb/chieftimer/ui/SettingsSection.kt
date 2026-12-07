@@ -38,6 +38,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +81,8 @@ import com.snkb.chieftimer.core.BoostSettings
 import com.snkb.chieftimer.core.GameIds
 import com.snkb.chieftimer.core.VillageExport
 import com.snkb.chieftimer.notify.Notifier
+import com.snkb.chieftimer.ui.theme.AppFont
+import com.snkb.chieftimer.ui.theme.AppFontStore
 import com.snkb.chieftimer.ui.theme.LocalChiefPalette
 
 private const val H = 3600L
@@ -675,9 +679,17 @@ fun LazyListScope.personalizationSectionItems(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
+                                val widgetCtx = LocalContext.current
                                 ThemeSelectorGrid(
                                     selectedTheme = settings.effectiveWidgetTheme,
                                     onSelect = { key ->
+                                        if (com.snkb.chieftimer.core.WinterVillage.isWinter(key)) {
+                                            com.snkb.chieftimer.widget.WinterVillageGate.rememberPrevious(
+                                                widgetCtx,
+                                                0,
+                                                settings.effectiveWidgetTheme,
+                                            )
+                                        }
                                         onChange {
                                             it.copy(
                                                 appTheme = it.effectiveAppTheme,
@@ -686,6 +698,7 @@ fun LazyListScope.personalizationSectionItems(
                                             )
                                         }
                                     },
+                                    includeWinter = com.snkb.chieftimer.widget.WinterVillageGate.active(widgetCtx),
                                 )
                             }
                         }
@@ -700,6 +713,48 @@ fun LazyListScope.personalizationSectionItems(
                     }
                 }
             }
+        }
+    }
+
+    item(key = "pers_font") {
+        val context = LocalContext.current
+        val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
+        val applyToWidgets = AppFontStore.widgetUsesAppFont(context)
+        SectionCard(stringResource(R.string.font_title)) {
+            AppFontPicker()
+            SwitchRow(stringResource(R.string.font_apply_widgets), applyToWidgets) { on ->
+                AppFontStore.setWidgetUsesAppFont(context, on)
+            }
+            Text(
+                stringResource(R.string.font_apply_widgets_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = bodyColor,
+            )
+        }
+    }
+
+    item(key = "pers_seasonal") {
+        val context = LocalContext.current
+        val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
+        val seasonalOn = com.snkb.chieftimer.widget.WinterVillageGate.seasonalEnabled(context)
+        SectionCard(stringResource(R.string.seasonal_title)) {
+            SwitchRow(stringResource(R.string.seasonal_enable), seasonalOn) { on ->
+                com.snkb.chieftimer.widget.WinterVillageGate.setSeasonalEnabled(context, on)
+                if (!on && com.snkb.chieftimer.core.WinterVillage.isWinter(settings.effectiveWidgetTheme)) {
+                    val prev = com.snkb.chieftimer.widget.WinterVillageGate.previous(context, 0)
+                    onChange { it.copy(widgetTheme = prev) }
+                }
+                CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                    runCatching { SyncRunner.refreshWidgets(context.applicationContext, "seasonal") }
+                    runCatching { com.snkb.chieftimer.widget.RoadWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                    runCatching { com.snkb.chieftimer.widget.RoadmapWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                }
+            }
+            Text(
+                stringResource(R.string.seasonal_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = bodyColor,
+            )
         }
     }
 
@@ -1023,6 +1078,63 @@ private fun LanguageSetting() {
             },
             confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
+    }
+}
+
+@Composable
+private fun AppFontPicker() {
+    val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val pal = LocalChiefPalette.current
+    val current = AppFontStore.get(context)
+    var expanded by remember { mutableStateOf(false) }
+    fun labelRes(f: AppFont): Int = when (f) {
+        AppFont.SUPERCELL -> R.string.font_supercell
+        AppFont.CLASH -> R.string.font_clash
+        AppFont.SYSTEM -> R.string.font_system
+    }
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(pal.pillIdleTop, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .border(1.dp, pal.pillIdleBorder, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .clickable { expanded = true }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(labelRes(current)),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = if (expanded) "▲" else "▼",
+                style = MaterialTheme.typography.labelLarge,
+                color = pal.accent,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            AppFont.entries.forEach { font ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(labelRes(font)),
+                            color = if (font == current) pal.accentLight else MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                    onClick = {
+                        Haptics.tap(view)
+                        expanded = false
+                        AppFontStore.set(context, font)
+                    },
+                )
+            }
+        }
     }
 }
 

@@ -6,6 +6,21 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-07
+
+### Added
+
+- **Official Clash Font Picker & Optional Widget Font Sync:** Added the official Clash font from the Supercell Fan Kit (`clash_regular.ttf` / `clash_bold.ttf`) alongside *Lilita One* (default) and *System font* in *Settings → Personalization → Font*. Added an **Apply font to widgets** toggle (off by default) that renders widget headers, section titles, upgrade names, and *Road to max* values in the selected app font (`WidgetTextImage`) while keeping live countdowns as native `Chronometer` views.
+- **Per-Helper Notification Channels & Helper Detail Sheet:** Added dedicated notification channels for **Builder's Apprentice** (`helper_apprentice_v1`) and **Lab Assistant** (`helper_lab_assistant_v1`) so each helper can use its own sound, updated the 4-helper dashboard card with official portraits, and added a tappable **Helper Detail** bottom sheet with level info, cooldown status, and a direct shortcut to that helper's channel settings.
+- **Village Maxed Celebration Sheet (`VillageMaxedSheet`):** Added a one-time celebration bottom sheet with an animated sticker and confetti burst when a synced village reaches 100% maxed for its Town Hall (respecting *Eco animations* and reduced-motion preferences).
+- **Seasonal Effects & Optional Winter Village Widget Theme:** Added holiday header decorations (*Winter cap*, *Autumn hat*, *Party cap*, *Diya*, *Lantern*), gentle interactive snowfall during Clashmas (Dec 20–26, placed outside `glassSource` for zero Liquid Glass overhead), the **Winter Village** festive theme across all 4 home-screen widgets (with automatic Dec 27 revert via `AlarmManager`), a one-time Clashmas widget offer sheet, a master **Seasonal effects** toggle in Settings, and live preview controls in Developer Options.
+- **Update History & Quick-Adjust Dialogs:** Added `-5` / `-1` / `+1` / `+5` quick-adjust buttons to numeric setting dialogs and app version history tracking in Developer Options.
+
+### Improved
+
+- **Richer Finish Notifications (`Notifier.kt`):** Finish and free-slot alerts now display actual building/upgrade or helper artwork (`setLargeIcon`), expanded multi-line `InboxStyle` details, an **Open game** action button, and separated tap targets (notification body opens Chief Timer; *Open game* launches Clash of Clans).
+- **Auto-Shrinking Tab Labels:** Bottom navigation and filter pill labels now shrink to fit on a single line instead of wrapping on larger system font sizes.
+
 ## [4.1.7] - 2026-12-06
 
 ### Added

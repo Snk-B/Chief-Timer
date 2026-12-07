@@ -142,7 +142,10 @@ object RoadWidgetUpdater {
             val theme = repo.getWidgetTheme(id)
             val widthDp = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
             val pal = renderer.palette(theme)
-            val signature = Objects.hash(road, theme, pal.gold, pal.sub, widthDp >= WIDE_DP, tag, name, builders, multi, townHallTheme, Locale.getDefault())
+            val font = com.snkb.chieftimer.ui.theme.AppFontStore.get(app)
+            val widgetFont = com.snkb.chieftimer.ui.theme.AppFontStore.widgetUsesAppFont(app)
+            val winter = WinterVillageGate.active(app)
+            val signature = Objects.hash(road, theme, pal.gold, pal.sub, widthDp >= WIDE_DP, tag, name, builders, multi, townHallTheme, font, widgetFont, winter, Locale.getDefault())
             if (!force && lastDrawn[id] == signature) continue
             runCatching { manager.updateAppWidget(id, render(app, renderer, road, theme, widthDp >= WIDE_DP, name, builders, id, multi, tag, townHallTheme)) }
                 .onSuccess { lastDrawn[id] = signature }
@@ -183,7 +186,9 @@ object RoadWidgetUpdater {
         }
 
         if (road == null) {
-            rv.setTextViewText(R.id.who, listOfNotNull(name, ctx.getString(R.string.road_widget_title)).joinToString(" · "))
+            val emptyHead = listOfNotNull(name, ctx.getString(R.string.road_widget_title)).joinToString(" · ")
+            rv.setTextViewText(R.id.who, emptyHead)
+            WidgetTextImage.apply(context, rv, R.id.who, R.id.who_img, listOf(WidgetTextImage.Part(emptyHead, 14.5f, t.text)), maxWidthDp = 240f, heightDp = 20f)
             rv.setViewVisibility(R.id.body, View.GONE)
             rv.setViewVisibility(R.id.empty, View.VISIBLE)
             rv.setTextViewText(R.id.empty, ctx.getString(R.string.road_widget_empty))
@@ -196,14 +201,23 @@ object RoadWidgetUpdater {
         val switchTag = if (multipleAccounts) " ⇄" else null
         val head = listOfNotNull(name, ctx.getString(R.string.road_widget_title), thPrefix).joinToString(" · ") + (switchTag ?: "")
         rv.setTextViewText(R.id.who, head)
+        val headParts = listOfNotNull(
+            name?.let { WidgetTextImage.Part("$it · ", 14.5f, t.text) },
+            WidgetTextImage.Part(ctx.getString(R.string.road_widget_title), 14.5f, t.text),
+            WidgetTextImage.Part(" · $thPrefix", 12.5f, t.gold),
+            switchTag?.let { WidgetTextImage.Part(it, 12.5f, t.sub) },
+        )
+        WidgetTextImage.apply(context, rv, R.id.who, R.id.who_img, headParts, maxWidthDp = 240f, heightDp = 20f)
         val openApp = openAppIntent(context, accountTag)
         rv.setOnClickPendingIntent(R.id.panel, openApp)
         if (multipleAccounts && appWidgetId > 0) {
             val sw = switchRoadAccountIntent(context, appWidgetId)
             rv.setOnClickPendingIntent(R.id.who, sw)
+            rv.setOnClickPendingIntent(R.id.who_img, sw)
             rv.setOnClickPendingIntent(R.id.who_th_icon, sw)
         } else {
             rv.setOnClickPendingIntent(R.id.who, openApp)
+            rv.setOnClickPendingIntent(R.id.who_img, openApp)
             rv.setOnClickPendingIntent(R.id.who_th_icon, openApp)
         }
 
@@ -214,6 +228,15 @@ object RoadWidgetUpdater {
             r.setTextColor(R.id.label, t.sub)
             r.setTextViewText(R.id.value, value)
             r.setTextColor(R.id.value, t.gold)
+            WidgetTextImage.apply(
+                context,
+                r,
+                R.id.value,
+                R.id.value_img,
+                listOf(WidgetTextImage.Part(value, 12.5f, t.gold)),
+                maxWidthDp = 110f,
+                heightDp = 15f,
+            )
             val bmp = building?.let { icons.bitmapForLevel(it, null, iconPx) }
             when {
                 bmp != null -> r.setImageViewBitmap(R.id.icon, bmp)
@@ -384,7 +407,13 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                                     )
                                     ThemeSelectorGrid(
                                         selectedTheme = selectedTheme,
-                                        onSelect = { selectedTheme = it },
+                                        onSelect = { key ->
+                                            if (com.snkb.chieftimer.core.WinterVillage.isWinter(key)) {
+                                                WinterVillageGate.rememberPrevious(context, appWidgetId, selectedTheme)
+                                            }
+                                            selectedTheme = key
+                                        },
+                                        includeWinter = WinterVillageGate.active(context),
                                     )
                                 }
                             }

@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.lifecycle.Lifecycle
@@ -106,9 +107,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.snkb.chieftimer.R
+import com.snkb.chieftimer.ui.theme.AppFontStore
 import com.snkb.chieftimer.ui.theme.Chief3DPalette
 import com.snkb.chieftimer.ui.theme.ChiefThemeMode
-import com.snkb.chieftimer.ui.theme.LilitaOne
+import com.snkb.chieftimer.ui.theme.LocalAppFont
 import com.snkb.chieftimer.ui.theme.LocalChiefPalette
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
@@ -182,14 +184,20 @@ fun ClashOutlinedText(
     maxLines: Int = 1,
     textAlign: TextAlign? = null,
     tabularNums: Boolean = false,
+    autoShrink: Boolean = false,
 ) {
+    val context = LocalContext.current
+    val appFont = LocalAppFont.current
+    val family = remember(appFont) { AppFontStore.family(context, appFont) }
+    var shrinkFactor by remember(text, fontSize, appFont, autoShrink) { mutableFloatStateOf(1f) }
+    val scaledSize = fontSize * AppFontStore.scale(appFont) * shrinkFactor
     val feat = if (tabularNums) "tnum" else null
     val resolvedAlign = textAlign ?: TextAlign.Unspecified
-    val strokeStyle = remember(fontSize, feat, resolvedAlign, outlineColor, strokeWidth) {
+    val strokeStyle = remember(family, scaledSize, feat, resolvedAlign, outlineColor, strokeWidth) {
         TextStyle(
-            fontFamily = LilitaOne,
+            fontFamily = family,
             fontWeight = FontWeight.Normal,
-            fontSize = fontSize,
+            fontSize = scaledSize,
             fontFeatureSettings = feat,
             textAlign = resolvedAlign,
             color = outlineColor,
@@ -197,11 +205,11 @@ fun ClashOutlinedText(
             shadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 4f), blurRadius = 2f),
         )
     }
-    val fillStyle = remember(fontSize, feat, resolvedAlign, color) {
+    val fillStyle = remember(family, scaledSize, feat, resolvedAlign, color) {
         TextStyle(
-            fontFamily = LilitaOne,
+            fontFamily = family,
             fontWeight = FontWeight.Normal,
-            fontSize = fontSize,
+            fontSize = scaledSize,
             fontFeatureSettings = feat,
             textAlign = resolvedAlign,
             color = color,
@@ -211,14 +219,23 @@ fun ClashOutlinedText(
         Text(
             text = text,
             maxLines = maxLines,
+            softWrap = if (autoShrink) false else true,
             overflow = TextOverflow.Ellipsis,
             style = strokeStyle,
         )
         Text(
             text = text,
             maxLines = maxLines,
+            softWrap = if (autoShrink) false else true,
             overflow = TextOverflow.Ellipsis,
             style = fillStyle,
+            onTextLayout = if (autoShrink) {
+                { res ->
+                    if (res.didOverflowWidth && shrinkFactor > 0.72f) {
+                        shrinkFactor = (shrinkFactor * 0.9f).coerceAtLeast(0.72f)
+                    }
+                }
+            } else null,
         )
     }
 }
@@ -1210,6 +1227,7 @@ fun TavernFilterPill(
             fontSize = 14.sp,
             color = textColor,
             strokeWidth = 4.2f,
+            autoShrink = true,
         )
     }
 }
@@ -1479,21 +1497,41 @@ fun ThemeSelectorGrid(
     selectedTheme: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    includeWinter: Boolean = false,
 ) {
-    val activeKey = ChiefThemeMode.fromKey(selectedTheme).key
-    val rows = listOf(
-        listOf(
-            ChiefThemeMode.CLASH.key to R.string.widget_theme_clash,
-            ChiefThemeMode.DARK.key to R.string.widget_theme_dark,
-        ),
-        listOf(
-            ChiefThemeMode.MATERIAL_YOU.key to R.string.widget_theme_material_you,
-            ChiefThemeMode.MATERIAL_AMOLED.key to R.string.widget_theme_black,
-        ),
-        listOf(
-            ChiefThemeMode.LIQUID_GLASS.key to R.string.widget_theme_liquid_glass,
-        ),
-    )
+    val activeKey = if (includeWinter && com.snkb.chieftimer.core.WinterVillage.isWinter(selectedTheme)) {
+        com.snkb.chieftimer.core.WinterVillage.DEFAULT_ID
+    } else {
+        ChiefThemeMode.fromKey(selectedTheme).key
+    }
+    val rows = buildList {
+        add(
+            listOf(
+                ChiefThemeMode.CLASH.key to R.string.widget_theme_clash,
+                ChiefThemeMode.DARK.key to R.string.widget_theme_dark,
+            ),
+        )
+        add(
+            listOf(
+                ChiefThemeMode.MATERIAL_YOU.key to R.string.widget_theme_material_you,
+                ChiefThemeMode.MATERIAL_AMOLED.key to R.string.widget_theme_black,
+            ),
+        )
+        if (includeWinter) {
+            add(
+                listOf(
+                    ChiefThemeMode.LIQUID_GLASS.key to R.string.widget_theme_liquid_glass,
+                    com.snkb.chieftimer.core.WinterVillage.DEFAULT_ID to R.string.widget_theme_winter,
+                ),
+            )
+        } else {
+            add(
+                listOf(
+                    ChiefThemeMode.LIQUID_GLASS.key to R.string.widget_theme_liquid_glass,
+                ),
+            )
+        }
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),

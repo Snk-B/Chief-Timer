@@ -28,6 +28,15 @@
         android:textSize="11.5dp"
         android:textStyle="bold" />
 
+    <ImageView
+        android:id="@+id/rm_sec_title_img"
+        android:layout_width="0dp"
+        android:layout_height="15dp"
+        android:layout_weight="1"
+        android:contentDescription="@null"
+        android:scaleType="fitStart"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/rm_sec_sub"
         style="@style/WidgetText"

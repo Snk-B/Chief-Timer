@@ -38,6 +38,9 @@ object Notifier {
     /** Clock Tower ready: its own sound, one channel per Do Not Disturb choice (a channel's sound can't change once created). */
     const val CHANNEL_CLOCK = "clocktower_v2"
     const val CHANNEL_CLOCK_QUIET = "clocktower_v2_quiet"
+    /** Dedicated per-helper channels so each helper can use its own notification sound. */
+    const val CHANNEL_HELPER_APPRENTICE = "helper_apprentice_v1"
+    const val CHANNEL_HELPER_LAB = "helper_lab_assistant_v1"
     /** Silent high-priority channel for Live Countdown Notifications / Samsung Status Bar Pill & Now Bar. */
     const val CHANNEL_LIVE = "live_countdown_v1"
     /** Vibrant Clash Tavern Orange for the Status Bar Live Pill, Now Bar badge & progress bar. */
@@ -127,6 +130,7 @@ object Notifier {
             )
         }
         ensureClockChannels(context, nm)
+        ensureHelperChannels(context, nm)
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
@@ -160,6 +164,20 @@ object Notifier {
         }
         make(CHANNEL_CLOCK_QUIET, lctx.getString(R.string.notif_channel_clock_quiet), AudioAttributes.USAGE_NOTIFICATION)
         make(CHANNEL_CLOCK, lctx.getString(R.string.notif_channel_clock), AudioAttributes.USAGE_ALARM)
+    }
+
+    private fun ensureHelperChannels(context: Context, nm: NotificationManager) {
+        val lctx = com.snkb.chieftimer.locale.LanguageManager.wrap(context)
+        fun make(id: String, nameRes: Int) {
+            if (nm.getNotificationChannel(id) != null) return
+            nm.createNotificationChannel(
+                NotificationChannel(id, lctx.getString(nameRes), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = lctx.getString(R.string.helper_channel_desc)
+                },
+            )
+        }
+        make(CHANNEL_HELPER_APPRENTICE, R.string.helper_apprentice)
+        make(CHANNEL_HELPER_LAB, R.string.helper_lab_assistant)
     }
 
     /** True if the app may post notifications (runtime permission on Android 13+, and not blocked in settings). */
@@ -475,29 +493,54 @@ object Notifier {
     }
 
     /** Posts one notification per finished job; returns false if notifications are blocked. */
-    fun post(context: Context, notices: List<FinishNotice>, accountName: String?, accountTag: String?, multipleAccounts: Boolean): Boolean {
+    fun post(
+        context: Context,
+        notices: List<FinishNotice>,
+        accountName: String?,
+        accountTag: String?,
+        multipleAccounts: Boolean,
+        labLevel: Int? = null,
+        petHouseLevel: Int? = null,
+        jobArt: Map<String, Pair<List<Int>, Int?>> = emptyMap(),
+    ): Boolean {
         if (!allowed(context)) return false
         ensureChannel(context)
+        val lctx = com.snkb.chieftimer.locale.LanguageManager.wrap(context)
         val nm = NotificationManagerCompat.from(context)
         val channel = if (respectDnd(context)) CHANNEL_QUIET else CHANNEL_ID
+        val villageExtra = if (multipleAccounts && accountName != null) {
+            lctx.getString(R.string.notif_village_line, accountName, accountTag ?: "")
+        } else null
         for ((index, n) in notices.withIndex()) {
             val titlePrefix = if (multipleAccounts && accountName != null) "$accountName ($accountTag): " else ""
             val isClock = n.jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.CLOCK_TOWER_KEY)
-            val notifChannel = if (isClock) (if (respectDnd(context)) CHANNEL_CLOCK_QUIET else CHANNEL_CLOCK) else channel
-            val notification = NotificationCompat.Builder(context, notifChannel)
+            val isApprentice = n.jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.HELPER_APPRENTICE_KEY)
+            val isLabAsst = n.jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.HELPER_LAB_KEY)
+            val notifChannel = when {
+                isClock -> if (respectDnd(context)) CHANNEL_CLOCK_QUIET else CHANNEL_CLOCK
+                isApprentice -> CHANNEL_HELPER_APPRENTICE
+                isLabAsst -> CHANNEL_HELPER_LAB
+                else -> channel
+            }
+            val iconBmp = noticeArtwork(context, n.jobKey, n.title, labLevel, petHouseLevel, jobArt)
+            val builder = NotificationCompat.Builder(context, notifChannel)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle("$titlePrefix${n.title}")
                 .setContentText(n.text)
+                .setStyle(inbox(n.text, villageExtra))
+                .addAction(0, lctx.getString(R.string.notif_action_open), openIntent(context))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 // Several upgrades finishing together: only the first one makes a sound.
                 .setSilent(index > 0)
-                .setContentIntent(openIntent(context))
-                .build()
+                .setContentIntent(appIntent(context))
+            if (iconBmp != null) {
+                builder.setLargeIcon(iconBmp)
+            }
             try {
                 val id = n.jobKey.hashCode() xor (accountTag?.hashCode() ?: 0)
-                nm.notify(id, notification)
+                nm.notify(id, builder.build())
             } catch (e: SecurityException) {
                 return false
             }
@@ -509,16 +552,107 @@ object Notifier {
     fun test(context: Context, channel: String, title: String, id: Int): Boolean {
         if (!allowed(context)) return false
         ensureChannel(context)
-        val n = NotificationCompat.Builder(context, channel)
+        val lctx = com.snkb.chieftimer.locale.LanguageManager.wrap(context)
+        val isHelperApprentice = channel == CHANNEL_HELPER_APPRENTICE
+        val isHelperLab = channel == CHANNEL_HELPER_LAB
+        val isFinish = channel == CHANNEL_ID || channel == CHANNEL_QUIET
+        val sampleText = when {
+            isFinish -> "Inferno Tower reached level 12."
+            isHelperApprentice || isHelperLab -> lctx.getString(R.string.notif_helper_ready_text)
+            else -> "Sound check"
+        }
+        val key = when {
+            isHelperApprentice -> com.snkb.chieftimer.core.FinishNotices.HELPER_APPRENTICE_KEY
+            isHelperLab -> com.snkb.chieftimer.core.FinishNotices.HELPER_LAB_KEY
+            else -> ""
+        }
+        val iconBmp = if (isFinish || isHelperApprentice || isHelperLab) {
+            noticeArtwork(context, key, title, null, null, emptyMap())
+        } else null
+        val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setContentTitle(title)
-            .setContentText("Sound check")
+            .setContentText(sampleText)
+            .setStyle(inbox(sampleText, "Sample alert, not your village"))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setContentIntent(openIntent(context))
-            .build()
-        return try { NotificationManagerCompat.from(context).notify(id, n); true } catch (_: SecurityException) { false }
+            .setContentIntent(appIntent(context))
+        if (isFinish || isHelperApprentice || isHelperLab) {
+            builder.addAction(0, lctx.getString(R.string.notif_action_open), openIntent(context))
+        }
+        if (iconBmp != null) {
+            builder.setLargeIcon(iconBmp)
+        }
+        return try { NotificationManagerCompat.from(context).notify(id, builder.build()); true } catch (_: SecurityException) { false }
     }
+
+    private val stickers = HashMap<String, android.graphics.Bitmap>()
+
+    private fun noticeArtwork(
+        context: Context,
+        jobKey: String,
+        title: String,
+        labLevel: Int?,
+        petHouseLevel: Int?,
+        jobArt: Map<String, Pair<List<Int>, Int?>>,
+    ): android.graphics.Bitmap? {
+        val size = (64 * context.resources.displayMetrics.density).toInt().coerceAtLeast(64)
+        if (jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.HELPER_APPRENTICE_KEY)) {
+            return sticker(context, "helpers/apprentice.webp")
+        }
+        if (jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.HELPER_LAB_KEY)) {
+            return sticker(context, "helpers/lab_assistant.webp")
+        }
+        if (jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.HELPER_READY_KEY)) {
+            return sticker(context, "helpers/alchemist.webp")
+        }
+        if (jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.CLOCK_TOWER_KEY) ||
+            jobKey.startsWith(com.snkb.chieftimer.core.FinishNotices.BEDTIME_KEY)
+        ) {
+            return null
+        }
+        val cleanKey = jobKey.removePrefix(com.snkb.chieftimer.core.FinishNotices.IDLE_KEY)
+        jobArt[cleanKey]?.let { (ids, lvl) ->
+            val icons = WidgetIcons.get(context)
+            ids.firstNotNullOfOrNull { id -> icons.bitmapForLevel(id, lvl, size) }?.let { return it }
+        }
+        val lower = title.lowercase(Locale.ROOT)
+        return when {
+            lower.contains("lab") -> WidgetIcons.get(context).bitmapForLevel(1000007, labLevel, size)
+            lower.contains("pet") || lower.contains("animais") -> WidgetIcons.get(context).bitmapForLevel(1000068, petHouseLevel, size)
+            else -> sticker(context, "celebration/builder_wave.webp")
+        }
+    }
+
+    private fun sticker(context: Context, path: String): android.graphics.Bitmap? {
+        stickers[path]?.let { return it }
+        val size = (64 * context.resources.displayMetrics.density).toInt().coerceAtLeast(64)
+        val bmp = runCatching {
+            context.assets.open(path).use { android.graphics.BitmapFactory.decodeStream(it) }
+        }.getOrNull() ?: return null
+        val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, size, (size * bmp.height / bmp.width.coerceAtLeast(1)).coerceAtLeast(1), true)
+        stickers[path] = scaled
+        return scaled
+    }
+
+    internal fun inboxLines(text: String, extra: String?): List<String> {
+        val lines = text.split('\n', '.').map { it.trim() }.filter { it.isNotEmpty() }.take(5).toMutableList()
+        if (!extra.isNullOrBlank()) lines += extra
+        return lines
+    }
+
+    private fun inbox(text: String, extra: String?): NotificationCompat.InboxStyle {
+        val style = NotificationCompat.InboxStyle()
+        inboxLines(text, extra).forEach { style.addLine(it) }
+        return style
+    }
+
+    internal fun appIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context,
+        1,
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private fun hasClashInstalled(context: Context): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()

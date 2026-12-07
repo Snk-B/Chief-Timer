@@ -281,6 +281,11 @@ fun AboutSection(reportProvider: () -> String = { "" }) {
                     }
                     if (showLicence) {
                         val licence = remember { readAsset(context, "licenses/LilitaOne-OFL.txt") }
+                        Text(
+                            stringResource(R.string.about_font_supercell_credit),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Text(licence, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

@@ -114,8 +114,8 @@ class StrategyPlannerTest {
         val state = AppState(exportJson = """{"tag":"#T","timestamp":1000,"buildings":[{"data":1000001,"lvl":16,"cnt":1}],"helpers":[{"data":93000000,"lvl":8,"helper_cooldown":3600}]}""")
         val res = FinishNotices.check(state, AppSettings(), NameMap(emptyMap()), now = 4610L, helperAlerts = true)
         assertEquals(1, res.notices.size)
-        assertEquals("helper:4600", res.notices.single().jobKey)
-        assertTrue("helper:4600" in res.notified)
+        assertEquals("${FinishNotices.HELPER_APPRENTICE_KEY}4600", res.notices.single().jobKey)
+        assertTrue("${FinishNotices.HELPER_APPRENTICE_KEY}4600" in res.notified)
         val disabled = FinishNotices.check(state, AppSettings(), NameMap(emptyMap()), now = 4610L, helperAlerts = false)
         assertEquals(0, disabled.notices.size)
     }

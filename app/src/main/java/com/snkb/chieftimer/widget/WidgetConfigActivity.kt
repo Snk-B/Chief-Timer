@@ -249,7 +249,13 @@ private fun WidgetConfigScreen(
                         )
                         ThemeSelectorGrid(
                             selectedTheme = selectedTheme,
-                            onSelect = { selectedTheme = it },
+                            onSelect = { key ->
+                                if (com.snkb.chieftimer.core.WinterVillage.isWinter(key)) {
+                                    WinterVillageGate.rememberPrevious(context, appWidgetId, selectedTheme)
+                                }
+                                selectedTheme = key
+                            },
+                            includeWinter = WinterVillageGate.active(context),
                         )
                     }
                 }
