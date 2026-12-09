@@ -35,7 +35,7 @@ object OnlineRefresher {
     private val lock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val steps: List<OnlineSync.OnlineStep> = listOf(RankedStep, WarStep)
+    val steps: List<OnlineSync.OnlineStep> = listOf(RankedStep, WarStep, ClanStep)
 
     fun schedule(context: Context, minutes: Int) {
         val app = context.applicationContext

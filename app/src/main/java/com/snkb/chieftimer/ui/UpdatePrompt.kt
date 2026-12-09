@@ -34,6 +34,7 @@ import com.snkb.chieftimer.core.ReleaseInfo
 import com.snkb.chieftimer.core.UpdateCheck
 import com.snkb.chieftimer.ui.theme.TavernGold
 import com.snkb.chieftimer.ui.theme.TavernGoldLight
+import com.snkb.chieftimer.update.AppRefresh
 import com.snkb.chieftimer.update.AppUpdater
 import com.snkb.chieftimer.update.UpdatePrefs
 import kotlinx.coroutines.launch
@@ -63,8 +64,9 @@ fun UpdatePrompt() {
     var progress by remember { mutableStateOf<Float?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        if (!UpdatePrefs.dueNow(context)) return@LaunchedEffect
+    val tick = AppRefresh.updateTick
+    LaunchedEffect(tick) {
+        if (tick == 0 && !UpdatePrefs.dueNow(context)) return@LaunchedEffect
         val installed = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
         val info = runCatching { AppUpdater.fetchLatest() }.getOrNull() ?: return@LaunchedEffect
         if (UpdateCheck.isNewer(installed, info.version) && !UpdatePrefs.skipped(context, info.version)) release = info

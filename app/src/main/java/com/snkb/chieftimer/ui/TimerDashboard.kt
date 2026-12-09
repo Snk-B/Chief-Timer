@@ -419,6 +419,50 @@ private fun TavernVillageCommandBanner(
             }
         }
 
+        // Optional Official Profile Strip (shown only when API key is configured & cached)
+        val onlineVersion = com.snkb.chieftimer.online.OnlinePrefsStore.version.intValue
+        val onlineProfile = remember(onlineVersion, model.accountTag) {
+            if (!com.snkb.chieftimer.online.OnlinePrefsStore.hasApiKey(context)) null
+            else com.snkb.chieftimer.online.ClanViews.profile(
+                com.snkb.chieftimer.online.OnlinePrefsStore.load(context).of(model.accountTag),
+            )
+        }
+        if (onlineProfile != null) {
+            val clanBadge = rememberRemoteImage(onlineProfile.clan?.badgeUrls?.small, onlineProfile.clan?.badgeUrls?.medium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (clanBadge != null) {
+                    Image(bitmap = clanBadge, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+                val line = listOfNotNull(
+                    onlineProfile.clan?.name?.takeIf { it.isNotBlank() },
+                    onlineProfile.leagueTier?.name?.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (line.isNotBlank()) {
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = pal.bannerSubText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Image(painter = painterResource(R.drawable.game_trophy), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Text("${onlineProfile.trophies}", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    Image(painter = painterResource(R.drawable.game_war_star), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Text("${onlineProfile.warStars}", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                }
+            }
+        }
+
         if (pickTheme && canPick) {
             TownHallThemePickerDialog(
                 townHall = model.townHall,

@@ -170,6 +170,8 @@ private enum class Page(val dest: Destination, @StringRes val labelRes: Int?) {
     PLAN_BEDTIME(Destination.PLAN, R.string.plan_tab_bedtime),
     CLASH_EVENTS(Destination.CLASH, R.string.clash_tab_events),
     CLASH_ONLINE(Destination.CLASH, R.string.clash_tab_online),
+    CLASH_CLAN(Destination.CLASH, R.string.clash_tab_clan),
+    CLASH_STATS(Destination.CLASH, R.string.clash_tab_stats),
     SETTINGS(Destination.SETTINGS, R.string.nav_settings),
     PERSONALIZATION(Destination.SETTINGS, R.string.nav_personalization),
     SUPPORT(Destination.SETTINGS, R.string.nav_support),
@@ -425,6 +427,24 @@ fun ChiefTimerContent(
                                 .then(if (!floating || reduced) Modifier else Modifier.nestedScroll(barState.connection)),
                         ) {
                             val pagerBlur = rememberScrollBlur(pager)
+                            var isRefreshing by remember { mutableStateOf(false) }
+                            androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                                isRefreshing = isRefreshing,
+                                onRefresh = {
+                                    if (!isRefreshing) {
+                                        Haptics.tap(view)
+                                        tapScope.launch {
+                                            isRefreshing = true
+                                            try {
+                                                com.snkb.chieftimer.update.AppRefresh.run(view.context, selectedTag)
+                                            } finally {
+                                                isRefreshing = false
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
                             HorizontalPager(
                                 state = pager,
                                 key = { Page.entries[it].ordinal },
@@ -481,6 +501,14 @@ fun ChiefTimerContent(
                                                     nowState = nowState,
                                                     onSettingsChange = onSettingsChange,
                                                 )
+                                                Page.CLASH_CLAN -> ClanManageScreen(
+                                                    selectedTag = selectedTag,
+                                                    accounts = accounts,
+                                                )
+                                                Page.CLASH_STATS -> StatsScreen(
+                                                    selectedTag = selectedTag,
+                                                    accounts = accounts,
+                                                )
                                                 Page.SETTINGS -> {
                                                     val settingsScroll = rememberLazyListState()
                                                     LazyColumn(
@@ -509,6 +537,7 @@ fun ChiefTimerContent(
                                         }
                                     }
                                 }
+                            }
                             }
                             var cachedSubPages by remember { mutableStateOf(subPages) }
                             if (hasSubTabs) cachedSubPages = subPages

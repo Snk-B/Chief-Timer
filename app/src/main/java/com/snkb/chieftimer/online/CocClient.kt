@@ -107,4 +107,8 @@ object CocPaths {
     fun cwlWar(warTag: String) = "/clanwarleagues/wars/${CocClient.encodeTag(warTag)}"
     fun rankedGroup(groupTag: String, seasonId: Long, playerTag: String) =
         "/leaguegroup/${CocClient.encodeTag(groupTag)}/$seasonId?playerTag=${CocClient.encodeTag(playerTag)}"
+    fun clan(clanTag: String) = "/clans/${CocClient.encodeTag(clanTag)}"
+    fun warLog(clanTag: String) = "/clans/${CocClient.encodeTag(clanTag)}/warlog?limit=10"
+    fun raidSeasons(clanTag: String) = "/clans/${CocClient.encodeTag(clanTag)}/capitalraidseasons?limit=2"
+    fun goldPass() = "/goldpass/seasons/current"
 }

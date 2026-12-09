@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.snkb.chieftimer.R
 import com.snkb.chieftimer.core.AccountMeta
 import com.snkb.chieftimer.core.AppSettings
+import com.snkb.chieftimer.online.ClanViews
 import com.snkb.chieftimer.online.CocClient
 import com.snkb.chieftimer.online.OnlinePrefsStore
 import com.snkb.chieftimer.online.OnlineRefresher
@@ -63,8 +64,14 @@ import com.snkb.chieftimer.online.RankedView
 import com.snkb.chieftimer.online.RankedZone
 import com.snkb.chieftimer.online.TierIcons
 import com.snkb.chieftimer.online.WarView
+import com.snkb.chieftimer.online.parseApiTime
 import com.snkb.chieftimer.ui.theme.LocalChiefPalette
 import com.snkb.chieftimer.ui.theme.TavernGold
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -99,6 +106,7 @@ fun OnlineScreen(
     val now = nowMinute * 60L
     val warView = remember(activeName, cache, hasKey, now) { WarView.build(activeName, cache, hasKey, now) }
     val rankedView = remember(activeName, cache, hasKey, now) { RankedView.build(activeName, cache, hasKey, now) }
+    val goldPass = remember(cache) { ClanViews.goldPass(cache) }
     var warReminderOn by remember(storeVersion) { mutableStateOf(OnlinePrefsStore.warReminderEnabled(context)) }
 
     var apiKeyInput by rememberSaveable(savedKey) { mutableStateOf(savedKey) }
@@ -128,11 +136,21 @@ fun OnlineScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ClashOutlinedText(
-                            text = warView.stats?.titleText ?: stringResource(R.string.online_war_title),
-                            color = TavernGold,
-                            fontSize = 16.sp,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Image(
+                                painter = androidx.compose.ui.res.painterResource(R.drawable.game_clan_war),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            ClashOutlinedText(
+                                text = warView.stats?.titleText ?: stringResource(R.string.online_war_title),
+                                color = TavernGold,
+                                fontSize = 16.sp,
+                            )
+                        }
                         val stats = warView.stats
                         if (stats != null) {
                             Text(
@@ -274,11 +292,21 @@ fun OnlineScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ClashOutlinedText(
-                            text = stringResource(R.string.online_ranked_title),
-                            color = TavernGold,
-                            fontSize = 16.sp,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Image(
+                                painter = androidx.compose.ui.res.painterResource(R.drawable.game_trophy),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            ClashOutlinedText(
+                                text = stringResource(R.string.online_ranked_title),
+                                color = TavernGold,
+                                fontSize = 16.sp,
+                            )
+                        }
                         val stats = rankedView.stats
                         if (stats != null && stats.weekLeftText.isNotBlank()) {
                             Text(
@@ -417,6 +445,45 @@ fun OnlineScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = onMuted,
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Official Gold Pass Season Card (when cached from API)
+        if (hasKey && goldPass?.endTime != null) {
+            item(key = "online_gold_pass") {
+                val endLabel = remember(goldPass.endTime) {
+                    parseApiTime(goldPass.endTime)?.let { sec ->
+                        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                            .withLocale(Locale.getDefault())
+                            .format(Instant.ofEpochSecond(sec).atZone(ZoneId.systemDefault()))
+                    }
+                }
+                if (endLabel != null) {
+                    TavernStoneCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Image(
+                                painter = androidx.compose.ui.res.painterResource(R.drawable.game_gold_pass),
+                                contentDescription = null,
+                                modifier = Modifier.size(26.dp),
+                            )
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.online_gold_pass_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TavernGold,
+                                )
+                                Text(
+                                    text = stringResource(R.string.online_gold_pass_ends, endLabel),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = onMuted,
+                                )
+                            }
                         }
                     }
                 }

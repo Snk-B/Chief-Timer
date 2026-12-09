@@ -97,7 +97,12 @@ class NextFreeWidgetReceiver : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         val repo = StateRepository(context.applicationContext)
         WidgetReceiverDispatch.runAsync(this) {
-            runCatching { appWidgetIds.forEach { repo.removeWidgetAccount(it) } }
+            runCatching {
+                appWidgetIds.forEach {
+                    repo.removeWidgetAccount(it)
+                    NextWidgetSources.clear(context.applicationContext, it)
+                }
+            }
         }
     }
 
@@ -108,9 +113,41 @@ class NextFreeWidgetReceiver : AppWidgetProvider() {
     }
 }
 
+/** Categories a Next Free widget can watch: builders, Lab, Pets, and Builder Base. */
+object NextWidgetSources {
+    val KEYS = listOf("builders", "lab", "pets", "bb")
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("next_widget", Context.MODE_PRIVATE)
+    fun get(c: Context, id: Int): Set<String> =
+        prefs(c).getStringSet("sources_$id", null)?.filter { it in KEYS }?.toSet()?.takeIf { it.isNotEmpty() } ?: KEYS.toSet()
+    fun set(c: Context, id: Int, sources: Set<String>) {
+        val clean = sources.filter { it in KEYS }.toSet()
+        prefs(c).edit().putStringSet("sources_$id", clean.ifEmpty { KEYS.toSet() }).apply()
+    }
+    fun clear(c: Context, id: Int) {
+        prefs(c).edit().remove("sources_$id").apply()
+    }
+}
+
 object NextFreeWidgetUpdater {
     fun ids(context: Context): IntArray = AppWidgetManager.getInstance(context)
         .getAppWidgetIds(ComponentName(context, NextFreeWidgetReceiver::class.java))
+
+    internal fun nextRow(
+        model: WidgetModel,
+        sources: Set<String> = NextWidgetSources.KEYS.toSet(),
+    ): com.snkb.chieftimer.core.WidgetRow? {
+        val activeSources = sources.ifEmpty { NextWidgetSources.KEYS.toSet() }
+        return buildList {
+            if ("builders" in activeSources) addAll(model.builderRows)
+            if ("lab" in activeSources) addAll(model.labRows)
+            if ("pets" in activeSources) add(model.petRow)
+            if ("bb" in activeSources) {
+                addAll(model.bbRows)
+                model.starLabRow?.let { add(it) }
+            }
+        }.filter { it.kind == RowKind.RUNNING && it.finishAt != null }
+            .minByOrNull { it.remaining }
+    }
 
     suspend fun updateAll(context: Context, force: Boolean = false): Int {
         val app = context.applicationContext
@@ -144,8 +181,9 @@ object NextFreeWidgetUpdater {
                 theme, texts, GoldPassStore.reduction(app, tag),
             )
             val widthDp = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 70)
+            val sources = NextWidgetSources.get(app, id)
             runCatching {
-                manager.updateAppWidget(id, render(app, renderer, model, global.liveCountdown, theme, widthDp >= 110, id))
+                manager.updateAppWidget(id, render(app, renderer, model, global.liveCountdown, theme, widthDp >= 110, sources, id))
             }
         }
         return widgetIds.size
@@ -158,6 +196,7 @@ object NextFreeWidgetUpdater {
         live: Boolean,
         theme: String,
         wide: Boolean,
+        sources: Set<String>,
         appWidgetId: Int,
     ): RemoteViews {
         val ctx = LanguageManager.wrap(context)
@@ -180,7 +219,7 @@ object NextFreeWidgetUpdater {
         )
         rv.setOnClickPendingIntent(R.id.nf_panel, pi)
 
-        val next = model.topTimers(1).first.firstOrNull()
+        val next = nextRow(model, sources)
         if (!model.hasData || next == null) {
             rv.setImageViewResource(R.id.nf_icon, R.mipmap.ic_launcher_round)
             rv.setViewVisibility(R.id.nf_name, View.GONE)
@@ -282,11 +321,12 @@ class NextFreeWidgetConfigActivity : ComponentActivity() {
                     NextFreeConfigScreen(
                         appWidgetId = appWidgetId,
                         onThemePreviewChange = { previewTheme = it },
-                        onSave = { tag, theme ->
+                        onSave = { tag, theme, sources ->
                             val repo = StateRepository(this@NextFreeWidgetConfigActivity)
                             lifecycleScope.launch {
                                 if (tag != null) repo.setWidgetAccount(appWidgetId, tag)
                                 repo.setWidgetTheme(appWidgetId, theme)
+                                NextWidgetSources.set(this@NextFreeWidgetConfigActivity, appWidgetId, sources)
                                 NextFreeWidgetUpdater.updateAll(this@NextFreeWidgetConfigActivity, force = true)
                                 setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
                                 finish()
@@ -304,7 +344,7 @@ class NextFreeWidgetConfigActivity : ComponentActivity() {
 private fun NextFreeConfigScreen(
     appWidgetId: Int,
     onThemePreviewChange: (String) -> Unit,
-    onSave: (String?, String) -> Unit,
+    onSave: (String?, String, Set<String>) -> Unit,
     onCancel: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -312,11 +352,13 @@ private fun NextFreeConfigScreen(
     val accounts by repo.accounts.collectAsState(initial = emptyList())
     var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTheme by rememberSaveable { mutableStateOf(ChiefThemeMode.CLASH.key) }
+    var selectedSources by rememberSaveable { mutableStateOf(NextWidgetSources.KEYS.toSet()) }
     val density = LocalDensity.current
 
     LaunchedEffect(appWidgetId) {
         selectedTag = repo.getWidgetAccount(appWidgetId) ?: repo.selectedAccountTag.first()
         selectedTheme = repo.getWidgetTheme(appWidgetId)
+        selectedSources = NextWidgetSources.get(context, appWidgetId)
     }
     LaunchedEffect(selectedTheme) { onThemePreviewChange(selectedTheme) }
 
@@ -359,6 +401,36 @@ private fun NextFreeConfigScreen(
             }
             item {
                 TavernStoneCard {
+                    ClashOutlinedText(text = stringResource(R.string.next_free_sources_title), fontSize = 16.sp, color = TavernGold, strokeWidth = 4.5f)
+                    val options = listOf(
+                        "builders" to R.string.filter_builders,
+                        "lab" to R.string.filter_lab,
+                        "pets" to R.string.filter_pets,
+                        "bb" to R.string.filter_bb,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        options.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { (key, labelRes) ->
+                                    val on = key in selectedSources
+                                    Clash3DButton(
+                                        onClick = {
+                                            val next = if (on) selectedSources - key else selectedSources + key
+                                            if (next.isNotEmpty()) selectedSources = next
+                                        },
+                                        style = if (on) ClashButtonStyle.GOLD else ClashButtonStyle.STONE,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        ClashOutlinedText(stringResource(labelRes), fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                TavernStoneCard {
                     ClashOutlinedText(text = stringResource(R.string.widget_theme), fontSize = 16.sp, color = TavernGold, strokeWidth = 4.5f)
                     ThemeSelectorGrid(
                         selectedTheme = selectedTheme,
@@ -375,7 +447,7 @@ private fun NextFreeConfigScreen(
             Clash3DButton(onClick = onCancel, style = ClashButtonStyle.STONE, modifier = Modifier.weight(1f)) {
                 ClashOutlinedText(stringResource(R.string.action_cancel), fontSize = 14.sp)
             }
-            Clash3DButton(onClick = { onSave(selectedTag, selectedTheme) }, style = ClashButtonStyle.GREEN, modifier = Modifier.weight(1f)) {
+            Clash3DButton(onClick = { onSave(selectedTag, selectedTheme, selectedSources) }, style = ClashButtonStyle.GREEN, modifier = Modifier.weight(1f)) {
                 ClashOutlinedText(stringResource(R.string.action_save), fontSize = 14.sp)
             }
         }

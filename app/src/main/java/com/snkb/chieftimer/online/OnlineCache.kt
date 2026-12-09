@@ -49,6 +49,11 @@ data class OnlineCache(
         const val CWL_INDEX = "cwl_index"
         const val CWL_WAR_PREFIX = "cwl:"
         fun cwlWar(warTag: String) = CWL_WAR_PREFIX + warTag
+        const val CLAN = "clan"
+        const val WAR_LOG = "war_log"
+        const val WAR_LOG_PRIVATE = "war_log_private"
+        const val RAID_SEASONS = "raid_seasons"
+        const val GOLD_PASS = "gold_pass"
         const val STALE_SEC = 10 * 60L
     }
 }
