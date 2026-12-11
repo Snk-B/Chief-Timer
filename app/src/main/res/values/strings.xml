@@ -1030,4 +1030,10 @@
     <string name="online_gold_pass_title">Official Gold Pass Season</string>
     <string name="online_gold_pass_ends">Ends %1$s</string>
     <string name="next_free_sources_title">Categories to watch</string>
+    <string name="notif_action_open_app">Open app</string>
+    <string name="settings_tap_game">Tapping an alert opens the game</string>
+    <string name="next_free_all_accounts">Multi (all accounts)</string>
+    <string name="next_free_all_accounts_hint">Lists the next upgrade of each registered village</string>
+    <string name="refresh_hint">Pull down to refresh</string>
+    <string name="about_credits_royaleapi">Optional live Clash API requests use the RoyaleAPI proxy. Thank you to the RoyaleAPI team.</string>
 </resources>

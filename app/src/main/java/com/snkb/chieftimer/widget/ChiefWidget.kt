@@ -485,6 +485,7 @@ object WidgetUpdater {
                     repo.log(source, false, "Embedded widget rows failed (${e.javaClass.simpleName}); using the list service")
                     manager.updateAppWidget(id, renderer.render(model, settings.liveCountdown, manager.getAppWidgetOptions(id), style, id, multi))
                 }
+                WidgetRenderer.lastDrawn[id] = System.currentTimeMillis()
                 manager.notifyAppWidgetViewDataChanged(id, com.snkb.chieftimer.R.id.list)
 
                 WidgetSchedule.nextUpdateMs(model, nowMs, settings.liveCountdown)?.let { nextUpdates.add(it) }

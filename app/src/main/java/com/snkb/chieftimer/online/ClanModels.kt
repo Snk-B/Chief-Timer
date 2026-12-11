@@ -13,7 +13,8 @@ data class PlayerAchievement(
     val completionInfo: String? = null,
     val village: String = "home",
 ) {
-    val completed: Boolean get() = stars >= 3
+    val completed: Boolean get() = stars >= 3 || completionInfo?.trim()?.equals("Completed!", ignoreCase = true) == true
+    val shownStars: Int get() = if (completed) 3 else stars.coerceIn(0, 3)
     val progress: Float get() = if (target > 0) (value.toFloat() / target).coerceIn(0f, 1f) else if (completed) 1f else 0f
 }
 

@@ -83,6 +83,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -297,6 +299,21 @@ fun ChiefTimerContent(
     val pageSpring = remember(reduced) {
         if (reduced) tween<Float>(180) else spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 560f)
     }
+    var hintOn by remember { mutableStateOf(false) }
+    var hintTest by remember { mutableStateOf(false) }
+    var hintChecked by rememberSaveable { mutableStateOf(false) }
+    var pullRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (hintChecked) return@LaunchedEffect
+        hintChecked = true
+        if (reduced || !RefreshHintStore.shouldShow(setupContext)) return@LaunchedEffect
+        kotlinx.coroutines.delay(2500)
+        snapshotFlow {
+            currentPage == Page.TIMERS && quickSetupDone && !developerOpen && !ScrollBlurAdvice.suggest && !pullRefreshing
+        }.first { it }
+        RefreshHintStore.shown(setupContext)
+        hintOn = true
+    }
     val barState = rememberTavernBarScrollState(pager)
     val floatingOn = settings.floatingTabBar
     LaunchedEffect(floatingOn) {
@@ -427,18 +444,20 @@ fun ChiefTimerContent(
                                 .then(if (!floating || reduced) Modifier else Modifier.nestedScroll(barState.connection)),
                         ) {
                             val pagerBlur = rememberScrollBlur(pager)
-                            var isRefreshing by remember { mutableStateOf(false) }
+                            val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
                             androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-                                isRefreshing = isRefreshing,
+                                isRefreshing = pullRefreshing,
+                                state = pullState,
                                 onRefresh = {
-                                    if (!isRefreshing) {
+                                    if (!pullRefreshing) {
                                         Haptics.tap(view)
+                                        RefreshHintStore.learned(view.context)
                                         tapScope.launch {
-                                            isRefreshing = true
+                                            pullRefreshing = true
                                             try {
                                                 com.snkb.chieftimer.update.AppRefresh.run(view.context, selectedTag)
                                             } finally {
-                                                isRefreshing = false
+                                                pullRefreshing = false
                                             }
                                         }
                                     }
@@ -538,6 +557,26 @@ fun ChiefTimerContent(
                                     }
                                 }
                             }
+                            if (hintOn || hintTest) {
+                                val topInset = if (hasSubTabs) SubTabsHeight else 0.dp
+                                RefreshHint(
+                                    state = pullState,
+                                    topInset = topInset,
+                                    onRefresh = {
+                                        if (!pullRefreshing) {
+                                            tapScope.launch {
+                                                pullRefreshing = true
+                                                try {
+                                                    com.snkb.chieftimer.update.AppRefresh.run(view.context, selectedTag)
+                                                } finally {
+                                                    pullRefreshing = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onDone = { hintOn = false; hintTest = false },
+                                )
+                            }
                             }
                             var cachedSubPages by remember { mutableStateOf(subPages) }
                             if (hasSubTabs) cachedSubPages = subPages
@@ -602,6 +641,11 @@ fun ChiefTimerContent(
             log = log,
             onPreviewMaxed = { previewMaxedSheet = true },
             onPreviewWinterPrompt = { previewWinterPrompt = true },
+            onPreviewRefreshHint = {
+                developerOpen = false
+                tapScope.launch { pager.goTo(Page.TIMERS.ordinal, pageSpring, pagerFade) }
+                hintTest = true
+            },
             onClose = { developerOpen = false },
         )
     }

@@ -62,6 +62,7 @@ fun DeveloperOptionsScreen(
     log: SyncLog,
     onPreviewMaxed: () -> Unit = {},
     onPreviewWinterPrompt: () -> Unit = {},
+    onPreviewRefreshHint: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -251,6 +252,15 @@ fun DeveloperOptionsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Preview maxed village sheet")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onClose()
+                            onPreviewRefreshHint()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Preview pull-to-refresh hint")
                     }
                 }
 

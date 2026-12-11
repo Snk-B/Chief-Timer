@@ -225,6 +225,11 @@ fun LazyListScope.settingsSectionItems(
                 Notifier.setRespectDnd(context, on)
             }
             Text(stringResource(R.string.settings_follow_dnd_desc), style = MaterialTheme.typography.bodyMedium, color = bodyColor)
+            var tapOpensGame by remember { mutableStateOf(Notifier.tapOpensGame(context)) }
+            SwitchRow(stringResource(R.string.settings_tap_game), tapOpensGame) { on ->
+                tapOpensGame = on
+                Notifier.setTapOpensGame(context, on)
+            }
             var idleOn by remember { mutableStateOf(IdleAlert.enabled(context)) }
             var idleHours by remember { mutableIntStateOf(IdleAlert.hours(context)) }
             val idleScope = rememberCoroutineScope()

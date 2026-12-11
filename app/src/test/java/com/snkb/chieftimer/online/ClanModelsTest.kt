@@ -16,7 +16,13 @@ class ClanModelsTest {
 
         val partial = PlayerAchievement(name = "Elixir Escapade", stars = 2, value = 50, target = 200)
         assertFalse(partial.completed)
+        assertEquals(2, partial.shownStars)
         assertEquals(0.25f, partial.progress, 0.001f)
+
+        val singleStep = PlayerAchievement(name = "Supercell ID", stars = 0, value = 1, target = 1, completionInfo = "Completed!")
+        assertTrue(singleStep.completed)
+        assertEquals(3, singleStep.shownStars)
+        assertEquals(1f, singleStep.progress, 0.001f)
     }
 
     @Test

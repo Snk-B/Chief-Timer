@@ -257,6 +257,11 @@ fun AboutSection(reportProvider: () -> String = { "" }) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text(
+                        stringResource(R.string.about_credits_royaleapi),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     CREDIT_LINKS.forEach { (label, url) ->
                         TextButton(
                             onClick = { openUrl(context, url) },
@@ -354,6 +359,7 @@ private val CREDIT_LINKS = listOf(
     "ClashKing" to "https://clashk.ing",
     "ClashKingAssets on GitHub" to "https://github.com/ClashKingInc/ClashKingAssets",
     "ClashKing API documentation" to "https://api.clashk.ing/swagger/index.html",
+    "RoyaleAPI Proxy" to "https://docs.royaleapi.com/proxy.html",
 )
 
 internal fun appVersion(context: Context): String = runCatching {

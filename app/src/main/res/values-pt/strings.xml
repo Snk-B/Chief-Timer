@@ -1032,4 +1032,10 @@
     <string name="online_gold_pass_title">Temporada Oficial do Bilhete Dourado</string>
     <string name="online_gold_pass_ends">Termina em %1$s</string>
     <string name="next_free_sources_title">Categorias monitoradas</string>
+    <string name="notif_action_open_app">Abrir app</string>
+    <string name="settings_tap_game">Tocar no alerta abre o jogo</string>
+    <string name="next_free_all_accounts">Multi (todas as contas)</string>
+    <string name="next_free_all_accounts_hint">Lista o próximo término de cada vila cadastrada</string>
+    <string name="refresh_hint">Puxe para baixo para atualizar</string>
+    <string name="about_credits_royaleapi">Consultas opcionais à API oficial do Clash usam o proxy da RoyaleAPI. Obrigado à equipe RoyaleAPI.</string>
 </resources>

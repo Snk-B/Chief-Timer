@@ -280,7 +280,7 @@ private fun AchievementRowCard(a: PlayerAchievement) {
                 Row(horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.CenterVertically) {
                     for (i in 1..3) {
                         Image(
-                            painter = painterResource(if (i <= a.stars) R.drawable.game_war_star else R.drawable.game_no_star),
+                            painter = painterResource(if (i <= a.shownStars) R.drawable.game_war_star else R.drawable.game_no_star),
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -303,7 +303,7 @@ private fun AchievementRowCard(a: PlayerAchievement) {
                         textAlign = TextAlign.End,
                     )
                     if (a.completed) {
-                        Image(painterResource(R.drawable.game_check), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Image(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp))
                     }
                 }
             }

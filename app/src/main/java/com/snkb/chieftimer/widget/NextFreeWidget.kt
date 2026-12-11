@@ -8,8 +8,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.activity.ComponentActivity
@@ -123,8 +126,12 @@ object NextWidgetSources {
         val clean = sources.filter { it in KEYS }.toSet()
         prefs(c).edit().putStringSet("sources_$id", clean.ifEmpty { KEYS.toSet() }).apply()
     }
+    fun getAll(c: Context, id: Int): Boolean = prefs(c).getBoolean("all_$id", false)
+    fun setAll(c: Context, id: Int, all: Boolean) {
+        prefs(c).edit().putBoolean("all_$id", all).apply()
+    }
     fun clear(c: Context, id: Int) {
-        prefs(c).edit().remove("sources_$id").apply()
+        prefs(c).edit().remove("sources_$id").remove("all_$id").apply()
     }
 }
 
@@ -164,10 +171,65 @@ object NextFreeWidgetUpdater {
         val now = System.currentTimeMillis() / 1000
 
         for (id in widgetIds) {
-            val tag = repo.getWidgetAccount(id) ?: repo.selectedAccountTag.first() ?: accounts.firstOrNull()?.tag
-            val state = if (tag != null) repo.getAccountState(tag) else repo.currentState()
-            val acct = if (tag != null) repo.getAccountSettings(tag) else AccountSettings()
-            val theme = repo.getWidgetTheme(id)
+            runCatching {
+                val multi = multiRows(app, id, renderer)
+                if (multi != null) {
+                    manager.updateAppWidget(id, multiShell(app, id, multi))
+                    if (Build.VERSION.SDK_INT < 36) {
+                        manager.notifyAppWidgetViewDataChanged(id, R.id.nf_list)
+                    }
+                    continue
+                }
+                val tag = repo.getWidgetAccount(id) ?: repo.selectedAccountTag.first() ?: accounts.firstOrNull()?.tag
+                val state = if (tag != null) repo.getAccountState(tag) else repo.currentState()
+                val acct = if (tag != null) repo.getAccountSettings(tag) else AccountSettings()
+                val theme = repo.getWidgetTheme(id)
+                val settings = AppSettings(
+                    totalBuildersOverride = acct.totalBuildersOverride,
+                    boosts = acct.boosts,
+                    notificationsEnabled = global.notificationsEnabled,
+                    liveCountdown = global.liveCountdown,
+                    playerName = acct.playerName,
+                    widgetTimeFormat = global.widgetTimeFormat,
+                    townHallTheme = acct.townHallTheme,
+                )
+                val model = WidgetModelBuilder.build(
+                    state, settings, names, times, now, tag ?: "",
+                    theme, texts, GoldPassStore.reduction(app, tag),
+                )
+                val widthDp = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 70)
+                val sources = NextWidgetSources.get(app, id)
+                manager.updateAppWidget(id, render(app, renderer, model, global.liveCountdown, theme, widthDp >= 110, sources, id))
+            }
+        }
+        return widgetIds.size
+    }
+
+    internal class MultiData(val theme: String, val rows: List<RemoteViews>)
+
+    internal suspend fun multiRows(
+        app: Context,
+        id: Int,
+        renderer: WidgetRenderer = WidgetRenderer(app),
+    ): MultiData? {
+        if (!NextWidgetSources.getAll(app, id)) return null
+        val repo = StateRepository(app)
+        val accounts = repo.accounts.first()
+        if (accounts.size < 2) return null
+        val global = repo.currentSettings()
+        val names = Names.get(app)
+        val times = Times.get(app)
+        val texts = WidgetTexts.get(app)
+        val theme = repo.getWidgetTheme(id)
+        val sources = NextWidgetSources.get(app, id)
+        val now = System.currentTimeMillis() / 1000L
+        val heightDp = AppWidgetManager.getInstance(app).getAppWidgetOptions(id)
+            .getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        val rowDp = if (heightDp > 0) ((heightDp - 20f) / accounts.size).coerceIn(52f, 88f) else 56f
+
+        val rows = accounts.map { acctMeta ->
+            val state = repo.getAccountState(acctMeta.tag)
+            val acct = repo.getAccountSettings(acctMeta.tag)
             val settings = AppSettings(
                 totalBuildersOverride = acct.totalBuildersOverride,
                 boosts = acct.boosts,
@@ -175,18 +237,133 @@ object NextFreeWidgetUpdater {
                 liveCountdown = global.liveCountdown,
                 playerName = acct.playerName,
                 widgetTimeFormat = global.widgetTimeFormat,
+                townHallTheme = acct.townHallTheme,
             )
             val model = WidgetModelBuilder.build(
-                state, settings, names, times, now, tag ?: "",
-                theme, texts, GoldPassStore.reduction(app, tag),
+                state, settings, names, times, now, acctMeta.tag,
+                theme, texts, GoldPassStore.reduction(app, acctMeta.tag),
             )
-            val widthDp = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 70)
-            val sources = NextWidgetSources.get(app, id)
-            runCatching {
-                manager.updateAppWidget(id, render(app, renderer, model, global.liveCountdown, theme, widthDp >= 110, sources, id))
+            multiRow(app, renderer.palette(theme), acctMeta.displayName, model, nextRow(model, sources), global.liveCountdown, rowDp)
+        }
+        return MultiData(theme, rows)
+    }
+
+    private fun multiShell(context: Context, id: Int, multi: MultiData): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_next_free_multi)
+        val t = WidgetRenderer(context).palette(multi.theme)
+        rv.setInt(R.id.nf_panel, "setBackgroundResource", t.panel)
+        val baseIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
+        val templatePi = PendingIntent.getActivity(context, id + 41_000, baseIntent, piFlags)
+        rv.setPendingIntentTemplate(R.id.nf_list, templatePi)
+        rv.setOnClickPendingIntent(
+            R.id.nf_panel,
+            PendingIntent.getActivity(
+                context,
+                id + 40_000,
+                baseIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ),
+        )
+        if (Build.VERSION.SDK_INT >= 36) {
+            val items = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(2).setHasStableIds(false)
+            multi.rows.forEachIndexed { i, row -> items.addItem(i.toLong(), row) }
+            rv.setRemoteAdapter(R.id.nf_list, items.build())
+        } else {
+            val adapter = Intent(context, NextFreeListService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            adapter.data = Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME))
+            rv.setRemoteAdapter(R.id.nf_list, adapter)
+        }
+        return rv
+    }
+
+    private fun multiRow(
+        context: Context,
+        t: WidgetRenderer.Palette,
+        accountName: String,
+        model: WidgetModel,
+        next: com.snkb.chieftimer.core.WidgetRow?,
+        live: Boolean,
+        rowDp: Float,
+    ): RemoteViews {
+        val ctx = LanguageManager.wrap(context)
+        val r = RemoteViews(context.packageName, R.layout.widget_next_free_multi_row)
+        r.setInt(R.id.nf_row, "setBackgroundResource", t.rowSlot)
+        r.setInt(R.id.nf_icon_slot, "setBackgroundResource", t.iconSlot)
+        if (Build.VERSION.SDK_INT >= 31) {
+            r.setViewLayoutHeight(R.id.nf_row, rowDp, TypedValue.COMPLEX_UNIT_DIP)
+        }
+        r.setOnClickFillInIntent(R.id.nf_row, Intent().putExtra(MainActivity.EXTRA_SELECT_TAG, model.accountTag))
+
+        val icons = WidgetIcons.get(context)
+        val density = context.resources.displayMetrics.density
+        val iconPx = (32 * density * 1.5f).toInt().coerceAtLeast(48)
+
+        if (!model.hasData || next == null) {
+            r.setImageViewResource(R.id.nf_icon, R.mipmap.ic_launcher_round)
+            r.setTextViewText(R.id.nf_title, accountName)
+            r.setTextColor(R.id.nf_title, t.text)
+            WidgetTextImage.apply(
+                context, r, R.id.nf_title, R.id.nf_title_img,
+                listOf(WidgetTextImage.Part(accountName, 11.5f, t.text)),
+                maxWidthDp = 220f, heightDp = 14f,
+            )
+            r.setViewVisibility(R.id.nf_chrono, View.GONE)
+            r.setViewVisibility(R.id.nf_text, View.VISIBLE)
+            r.setTextViewText(R.id.nf_text, if (!model.hasData) ctx.getString(R.string.widget_sync) else ctx.getString(R.string.next_free_idle))
+            r.setTextColor(R.id.nf_text, t.idle)
+            r.setTextViewText(R.id.nf_at, "")
+            return r
+        }
+
+        val bmp = next.iconIds.firstNotNullOfOrNull { icons.bitmapForLevel(it, next.iconLevel, iconPx) }
+        if (bmp != null) r.setImageViewBitmap(R.id.nf_icon, bmp)
+        else r.setImageViewResource(R.id.nf_icon, R.mipmap.ic_launcher_round)
+
+        val title = "$accountName · ${next.name}"
+        r.setTextViewText(R.id.nf_title, title)
+        r.setTextColor(R.id.nf_title, t.text)
+        WidgetTextImage.apply(
+            context, r, R.id.nf_title, R.id.nf_title_img,
+            listOf(WidgetTextImage.Part(title, 11.5f, t.text)),
+            maxWidthDp = 220f, heightDp = 14f,
+        )
+
+        val nowMs = System.currentTimeMillis()
+        val elapsed = SystemClock.elapsedRealtime()
+        val locale = ctx.resources.configuration.locales[0] ?: Locale.getDefault()
+        val finishLbl = next.finishAt?.let { Countdown.finishLabel(it, nowMs / 1000L, locale = locale) }
+        val segment = if (live && next.kind == RowKind.RUNNING && model.widgetTimeFormat != "finish") {
+            next.finishAt?.let { Countdown.segment(it, nowMs, model.text.day) }
+        } else null
+
+        r.setTextColor(R.id.nf_chrono, t.gold)
+        r.setTextColor(R.id.nf_text, t.gold)
+        r.setTextColor(R.id.nf_at, t.sub)
+        when {
+            model.widgetTimeFormat == "finish" && finishLbl != null -> {
+                r.setViewVisibility(R.id.nf_chrono, View.GONE)
+                r.setViewVisibility(R.id.nf_text, View.VISIBLE)
+                r.setTextViewText(R.id.nf_text, finishLbl)
+                r.setTextViewText(R.id.nf_at, "")
+            }
+            segment != null -> {
+                r.setChronometer(R.id.nf_chrono, elapsed + segment.chronometerMs, segment.format, true)
+                r.setChronometerCountDown(R.id.nf_chrono, true)
+                r.setViewVisibility(R.id.nf_chrono, View.VISIBLE)
+                r.setViewVisibility(R.id.nf_text, View.GONE)
+                r.setTextViewText(R.id.nf_at, finishLbl.orEmpty())
+            }
+            else -> {
+                r.setViewVisibility(R.id.nf_chrono, View.GONE)
+                r.setViewVisibility(R.id.nf_text, View.VISIBLE)
+                r.setTextViewText(R.id.nf_text, next.staticStatus)
+                r.setTextViewText(R.id.nf_at, finishLbl.orEmpty())
             }
         }
-        return widgetIds.size
+        return r
     }
 
     private fun render(
@@ -321,12 +498,13 @@ class NextFreeWidgetConfigActivity : ComponentActivity() {
                     NextFreeConfigScreen(
                         appWidgetId = appWidgetId,
                         onThemePreviewChange = { previewTheme = it },
-                        onSave = { tag, theme, sources ->
+                        onSave = { tag, theme, sources, allAccounts ->
                             val repo = StateRepository(this@NextFreeWidgetConfigActivity)
                             lifecycleScope.launch {
                                 if (tag != null) repo.setWidgetAccount(appWidgetId, tag)
                                 repo.setWidgetTheme(appWidgetId, theme)
                                 NextWidgetSources.set(this@NextFreeWidgetConfigActivity, appWidgetId, sources)
+                                NextWidgetSources.setAll(this@NextFreeWidgetConfigActivity, appWidgetId, allAccounts)
                                 NextFreeWidgetUpdater.updateAll(this@NextFreeWidgetConfigActivity, force = true)
                                 setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
                                 finish()
@@ -344,19 +522,21 @@ class NextFreeWidgetConfigActivity : ComponentActivity() {
 private fun NextFreeConfigScreen(
     appWidgetId: Int,
     onThemePreviewChange: (String) -> Unit,
-    onSave: (String?, String, Set<String>) -> Unit,
+    onSave: (String?, String, Set<String>, Boolean) -> Unit,
     onCancel: () -> Unit,
 ) {
     val context = LocalContext.current
     val repo = remember { StateRepository(context.applicationContext) }
     val accounts by repo.accounts.collectAsState(initial = emptyList())
     var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
+    var allAccounts by rememberSaveable { mutableStateOf(false) }
     var selectedTheme by rememberSaveable { mutableStateOf(ChiefThemeMode.CLASH.key) }
     var selectedSources by rememberSaveable { mutableStateOf(NextWidgetSources.KEYS.toSet()) }
     val density = LocalDensity.current
 
     LaunchedEffect(appWidgetId) {
         selectedTag = repo.getWidgetAccount(appWidgetId) ?: repo.selectedAccountTag.first()
+        allAccounts = NextWidgetSources.getAll(context, appWidgetId)
         selectedTheme = repo.getWidgetTheme(appWidgetId)
         selectedSources = NextWidgetSources.get(context, appWidgetId)
     }
@@ -374,8 +554,30 @@ private fun NextFreeConfigScreen(
             )
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+            if (accounts.size > 1) {
+                item {
+                    TavernStoneCard(
+                        highlighted = allAccounts,
+                        modifier = Modifier.clickable { allAccounts = true },
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            ClashOutlinedText(
+                                text = stringResource(R.string.next_free_all_accounts),
+                                fontSize = 16.sp,
+                                color = if (allAccounts) TavernGold else Color.White,
+                                strokeWidth = 4.5f,
+                            )
+                            Text(
+                                text = stringResource(R.string.next_free_all_accounts_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
             items(accounts) { acct ->
-                val isSel = acct.tag == selectedTag
+                val isSel = !allAccounts && acct.tag == selectedTag
                 val thBmp = remember(acct.townHall, acct.townHallTheme) {
                     val px = maxOf(with(density) { 48.dp.roundToPx() }, 140)
                     val ic = WidgetIcons.get(context)
@@ -383,7 +585,10 @@ private fun NextFreeConfigScreen(
                 }
                 TavernStoneCard(
                     highlighted = isSel,
-                    modifier = Modifier.clickable { selectedTag = acct.tag },
+                    modifier = Modifier.clickable {
+                        allAccounts = false
+                        selectedTag = acct.tag
+                    },
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (thBmp != null) Image(thBmp, contentDescription = null, filterQuality = FilterQuality.High, modifier = Modifier.size(40.dp))
@@ -447,9 +652,30 @@ private fun NextFreeConfigScreen(
             Clash3DButton(onClick = onCancel, style = ClashButtonStyle.STONE, modifier = Modifier.weight(1f)) {
                 ClashOutlinedText(stringResource(R.string.action_cancel), fontSize = 14.sp)
             }
-            Clash3DButton(onClick = { onSave(selectedTag, selectedTheme, selectedSources) }, style = ClashButtonStyle.GREEN, modifier = Modifier.weight(1f)) {
+            Clash3DButton(onClick = { onSave(selectedTag, selectedTheme, selectedSources, allAccounts && accounts.size > 1) }, style = ClashButtonStyle.GREEN, modifier = Modifier.weight(1f)) {
                 ClashOutlinedText(stringResource(R.string.action_save), fontSize = 14.sp)
             }
         }
+    }
+}
+
+/** Feeds the scrolling list of a Multi Next Free widget on Android versions that cannot send embedded collection items. */
+class NextFreeListService : android.widget.RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        Factory(applicationContext, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
+
+    private class Factory(private val context: Context, private val id: Int) : RemoteViewsFactory {
+        private var rows: List<RemoteViews> = emptyList()
+        override fun onCreate() {}
+        override fun onDataSetChanged() {
+            rows = runCatching { kotlinx.coroutines.runBlocking { NextFreeWidgetUpdater.multiRows(context, id)?.rows } }.getOrNull().orEmpty()
+        }
+        override fun onDestroy() { rows = emptyList() }
+        override fun getCount() = rows.size
+        override fun getViewAt(position: Int): RemoteViews = rows[position]
+        override fun getLoadingView(): RemoteViews? = null
+        override fun getViewTypeCount() = 2
+        override fun getItemId(position: Int) = position.toLong()
+        override fun hasStableIds() = false
     }
 }
