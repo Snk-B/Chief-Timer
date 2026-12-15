@@ -492,21 +492,36 @@ fun OnlineScreen(
 
         // 3. Optional Clash of Clans API Configuration Card
         item(key = "online_api_card") {
+            var apiCardOpen by remember(hasKey) { mutableStateOf(hasKey) }
             TavernStoneCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ClashOutlinedText(
-                        text = stringResource(R.string.online_api_card_title),
-                        color = onSurface,
-                        fontSize = 16.sp,
-                    )
-                    Text(
-                        text = stringResource(R.string.online_api_optional_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = onMuted,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            ClashOutlinedText(
+                                text = stringResource(R.string.online_api_card_title),
+                                color = onSurface,
+                                fontSize = 16.sp,
+                            )
+                            Text(
+                                text = stringResource(R.string.online_api_optional_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onMuted,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = apiCardOpen,
+                            onCheckedChange = { apiCardOpen = it },
+                        )
+                    }
+                    if (apiCardOpen) {
 
                     OutlinedTextField(
                         value = apiKeyInput,
@@ -736,6 +751,7 @@ fun OnlineScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

@@ -120,7 +120,9 @@ object OnlineRefresher {
         }
         val repo = StateRepository(app)
         val accounts = repo.accounts.first()
-        val names = accounts.associate { it.tag to it.displayName }
+        val names = accounts
+            .filterNot { com.snkb.chieftimer.notify.AccountMute.isMuted(app, it.tag) }
+            .associate { it.tag to it.displayName }
         val now = System.currentTimeMillis() / 1000
         val store = OnlinePrefsStore.load(app)
         val res = WarNotices.check(store, names, now)

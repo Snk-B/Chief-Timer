@@ -34,6 +34,8 @@ data class PlayerProfile(
     val expLevel: Int = 0,
     val trophies: Int = 0,
     val bestTrophies: Int = 0,
+    val builderBaseTrophies: Int = 0,
+    val bestBuilderBaseTrophies: Int = 0,
     val warStars: Int = 0,
     val donations: Int = 0,
     val donationsReceived: Int = 0,
@@ -63,6 +65,19 @@ data class ClanMember(
 )
 
 @Serializable
+data class ClanDistrict(
+    val id: Int = 0,
+    val name: String = "",
+    val districtHallLevel: Int = 0,
+)
+
+@Serializable
+data class ClanCapitalInfo(
+    val capitalHallLevel: Int = 0,
+    val districts: List<ClanDistrict> = emptyList(),
+)
+
+@Serializable
 data class ClanDetail(
     val tag: String = "",
     val name: String = "",
@@ -76,6 +91,8 @@ data class ClanDetail(
     val isWarLogPublic: Boolean = true,
     val warLeague: LeagueRef? = null,
     val capitalLeague: LeagueRef? = null,
+    val clanCapitalPoints: Int = 0,
+    val clanCapital: ClanCapitalInfo? = null,
     val memberList: List<ClanMember> = emptyList(),
 )
 

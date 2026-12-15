@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/nf_row"
     android:layout_width="match_parent"
-    android:layout_height="56dp"
+    android:layout_height="60dp"
     android:background="@drawable/row_slot_tavern"
     android:gravity="center_vertical"
     android:orientation="horizontal"
@@ -68,7 +68,7 @@
                 android:layout_height="wrap_content"
                 android:singleLine="true"
                 android:textColor="#FFD863"
-                android:textSize="12dp"
+                android:textSize="11.5dp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -79,7 +79,7 @@
                 android:layout_height="wrap_content"
                 android:singleLine="true"
                 android:textColor="#FFD863"
-                android:textSize="12dp"
+                android:textSize="11.5dp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -94,7 +94,41 @@
                 android:gravity="end"
                 android:singleLine="true"
                 android:textColor="#D0C7B8"
-                android:textSize="10.5dp" />
+                android:textSize="10dp" />
         </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/nf_bar_wrap"
+            android:layout_width="match_parent"
+            android:layout_height="7dp"
+            android:layout_marginTop="2.5dp">
+
+            <ProgressBar
+                android:id="@+id/nf_fill_tavern"
+                style="@android:style/Widget.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:indeterminate="false"
+                android:indeterminateOnly="false"
+                android:max="1000"
+                android:maxHeight="14dp"
+                android:minHeight="0dp"
+                android:progress="0"
+                android:progressDrawable="@drawable/row_fill_tavern_green" />
+
+            <ProgressBar
+                android:id="@+id/nf_fill_mat"
+                style="@android:style/Widget.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:indeterminate="false"
+                android:indeterminateOnly="false"
+                android:max="1000"
+                android:maxHeight="14dp"
+                android:minHeight="0dp"
+                android:progress="0"
+                android:visibility="gone"
+                android:progressDrawable="@drawable/row_fill_material_1" />
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

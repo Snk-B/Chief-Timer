@@ -300,9 +300,13 @@ object NextFreeWidgetUpdater {
         val icons = WidgetIcons.get(context)
         val density = context.resources.displayMetrics.density
         val iconPx = (32 * density * 1.5f).toInt().coerceAtLeast(48)
+        val fillId = if (t.isMaterial) R.id.nf_fill_mat else R.id.nf_fill_tavern
+        r.setViewVisibility(R.id.nf_fill_tavern, if (t.isMaterial) View.GONE else View.VISIBLE)
+        r.setViewVisibility(R.id.nf_fill_mat, if (t.isMaterial) View.VISIBLE else View.GONE)
 
         if (!model.hasData || next == null) {
             r.setImageViewResource(R.id.nf_icon, R.mipmap.ic_launcher_round)
+            r.setProgressBar(fillId, 1000, 0, false)
             r.setTextViewText(R.id.nf_title, accountName)
             r.setTextColor(R.id.nf_title, t.text)
             WidgetTextImage.apply(
@@ -321,6 +325,7 @@ object NextFreeWidgetUpdater {
         val bmp = next.iconIds.firstNotNullOfOrNull { icons.bitmapForLevel(it, next.iconLevel, iconPx) }
         if (bmp != null) r.setImageViewBitmap(R.id.nf_icon, bmp)
         else r.setImageViewResource(R.id.nf_icon, R.mipmap.ic_launcher_round)
+        r.setProgressBar(fillId, 1000, (next.progress * 1000f).toInt().coerceIn(0, 1000), false)
 
         val title = "$accountName · ${next.name}"
         r.setTextViewText(R.id.nf_title, title)

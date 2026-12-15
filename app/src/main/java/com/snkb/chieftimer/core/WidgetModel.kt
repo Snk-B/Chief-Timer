@@ -280,11 +280,16 @@ object WidgetModelBuilder {
         val footerLeft = if (state.syncFailed) {
             listOf(FooterPart(text.syncFailed, FooterTone.ERROR))
         } else {
-            helperStatus(
-                apprentice = runningJob(state.links.apprenticeJobKey, export, ::running)?.let { shortName(it, names) },
-                assistant = runningJob(state.links.labAssistantJobKey, export, ::running)?.let { shortName(it, names) },
-                text = text,
-            )
+            val hasHelpers = export.helpers.any { (it.dataId == 93000000 || it.dataId == 93000001) && it.level > 0 }
+            if (hasHelpers) {
+                helperAvailabilityFooter(export, now, text)
+            } else {
+                helperStatus(
+                    apprentice = runningJob(state.links.apprenticeJobKey, export, ::running)?.let { shortName(it, names) },
+                    assistant = runningJob(state.links.labAssistantJobKey, export, ::running)?.let { shortName(it, names) },
+                    text = text,
+                )
+            }
         }
 
         // Edges after which the model itself changes (countdown text edges are added by WidgetSchedule).
@@ -381,6 +386,24 @@ object WidgetModelBuilder {
                 assistant?.let { FooterPart(text.formatAssistant(it)) } ?: FooterPart(text.assistantIdle, FooterTone.IDLE),
             )
         }
+
+    /** Two-line helper footer showing when Builder's Apprentice and Lab Assistant are next available (or Free). */
+    fun helperAvailabilityFooter(export: VillageExport, now: Long, text: WidgetText = WidgetText.EN): List<FooterPart> {
+        val parts = mutableListOf<FooterPart>()
+        fun addHelper(dataId: Int, label: String) {
+            val h = export.helpers.firstOrNull { it.dataId == dataId && it.level > 0 } ?: return
+            if (parts.isNotEmpty()) parts += FooterPart("\n")
+            val left = (export.timestamp + h.cooldown - now).coerceAtLeast(0L)
+            parts += if (left <= 0L) {
+                FooterPart(text.formatHelperFree(label), FooterTone.IDLE)
+            } else {
+                FooterPart(text.formatHelperAvlIn(label, text.formatPill(left)), FooterTone.NORMAL)
+            }
+        }
+        addHelper(93000000, text.apprenticeShort)
+        addHelper(93000001, text.assistantShort)
+        return parts
+    }
 
     /** `IT` for Inferno Tower, `S` for Scattershot (first letters of the first two words). */
     fun initials(name: String): String =

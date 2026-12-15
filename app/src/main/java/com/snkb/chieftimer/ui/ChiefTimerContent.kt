@@ -999,12 +999,15 @@ internal fun HeaderAccountChip(
     onOpenGameFailed: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val density = LocalDensity.current
     var sheetOpen by remember { mutableStateOf(false) }
+    var avatarPickerTag by remember { mutableStateOf<String?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddAccountDialog by remember { mutableStateOf(false) }
     val selectedAccount = accounts.firstOrNull { it.tag == selectedTag } ?: accounts.firstOrNull()
+    val selectedThBmp = rememberTownHallIcon(selectedAccount?.townHall, 22.dp, minPx = 72, theme = selectedAccount?.townHallTheme)
     val thShort = selectedAccount?.townHall?.let { " · ${stringResource(R.string.widget_th_tag, it)}" } ?: ""
     val label = "${selectedAccount?.displayName ?: ""}$thShort ▾"
 
@@ -1043,17 +1046,52 @@ internal fun HeaderAccountChip(
                     )
                 }
             }
+            .let { m ->
+                if (enabled && accounts.size > 1) {
+                    m.pointerInput(accounts, selectedTag) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var dy = 0f
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!ch.pressed) break
+                                dy += ch.position.y - ch.previousPosition.y
+                                if (kotlin.math.abs(dy) >= 24.dp.toPx()) {
+                                    ch.consume()
+                                    val idx = accounts.indexOfFirst { it.tag == selectedTag }.coerceAtLeast(0)
+                                    val nextIdx = if (dy > 0f) (idx + 1) % accounts.size else (idx - 1 + accounts.size) % accounts.size
+                                    Haptics.tap(view)
+                                    onSelect(accounts[nextIdx].tag)
+                                    break
+                                }
+                            }
+                        }
+                    }
+                } else m
+            }
             .let { m -> if (enabled) m.clickable(role = Role.Button) { sheetOpen = true } else m }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        ClashOutlinedText(
-            text = label,
-            fontSize = 13.sp,
-            color = Color.White,
-            strokeWidth = 4f,
-            maxLines = 1,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AccountAvatarBadge(
+                tag = selectedAccount?.tag,
+                size = 22.dp,
+                fallback = selectedThBmp,
+            )
+            ClashOutlinedText(
+                text = label,
+                fontSize = 13.sp,
+                color = Color.White,
+                strokeWidth = 4f,
+                maxLines = 1,
+            )
+        }
+    }
+
+    avatarPickerTag?.let { tag ->
+        AccountAvatarPickerDialog(tag = tag, onDismiss = { avatarPickerTag = null })
     }
 
     if (sheetOpen) {
@@ -1190,6 +1228,12 @@ internal fun HeaderAccountChip(
                     val isCurrent = acct.tag == selectedAccount?.tag
                     val thBmp = rememberTownHallIcon(acct.townHall, 48.dp, minPx = 160, theme = acct.townHallTheme)
                     val summary = summaries[acct.tag]
+                    var muted by remember(acct.tag, sheetOpen) { mutableStateOf(com.snkb.chieftimer.notify.AccountMute.isMuted(context, acct.tag)) }
+                    val bellRot by animateFloatAsState(
+                        targetValue = if (muted) -16f else 0f,
+                        animationSpec = spring(dampingRatio = 0.45f, stiffness = 500f),
+                        label = "bellRot_${acct.tag}",
+                    )
                     TavernStoneCard(
                         highlighted = isCurrent,
                         contentPadding = PaddingValues(12.dp),
@@ -1203,22 +1247,12 @@ internal fun HeaderAccountChip(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Box(
-                                Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (thBmp != null) {
-                                    Image(
-                                        bitmap = thBmp,
-                                        contentDescription = null,
-                                        filterQuality = FilterQuality.High,
-                                        modifier = Modifier.size(40.dp),
-                                    )
-                                }
-                            }
+                            AccountAvatarBadge(
+                                tag = acct.tag,
+                                size = 48.dp,
+                                fallback = thBmp,
+                                modifier = Modifier.clickable { avatarPickerTag = acct.tag },
+                            )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 ClashOutlinedText(
                                     text = acct.displayName,
@@ -1236,12 +1270,22 @@ internal fun HeaderAccountChip(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (isCurrent) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        muted = !muted
+                                        com.snkb.chieftimer.notify.AccountMute.set(context, acct.tag, muted)
+                                        Haptics.tap(view)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_check),
-                                    contentDescription = null,
-                                    tint = TavernGold,
-                                    modifier = Modifier.size(22.dp),
+                                    painter = painterResource(if (muted) R.drawable.ic_bell_off else R.drawable.ic_bell),
+                                    contentDescription = stringResource(if (muted) R.string.account_alerts_muted else R.string.account_alerts_on),
+                                    tint = if (muted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f) else TavernGold,
+                                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = bellRot },
                                 )
                             }
                         }

@@ -86,7 +86,8 @@
                     android:ellipsize="end"
                     android:fontFamily="@font/doto"
                     android:includeFontPadding="false"
-                    android:maxLines="1"
+                    android:maxLines="2"
+                    android:singleLine="false"
                     android:textColor="#8A8A8A"
                     android:textSize="10dp" />
 

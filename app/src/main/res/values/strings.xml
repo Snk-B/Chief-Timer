@@ -1036,4 +1036,22 @@
     <string name="next_free_all_accounts_hint">Lists the next upgrade of each registered village</string>
     <string name="refresh_hint">Pull down to refresh</string>
     <string name="about_credits_royaleapi">Optional live Clash API requests use the RoyaleAPI proxy. Thank you to the RoyaleAPI team.</string>
+    <string name="widget_bh_tag">BH%1$d</string>
+    <string name="road_widget_village_title">Village</string>
+    <string name="widget_helper_avl_in">%1$s: in %2$s</string>
+    <string name="widget_helper_free">%1$s: Free</string>
+    <string name="widget_helper_apprentice_short">Apprentice</string>
+    <string name="widget_helper_assistant_short">Lab Assist.</string>
+    <string name="account_avatar_title">Profile picture</string>
+    <string name="account_avatar_default">Town Hall</string>
+    <string name="account_alerts_muted">Alerts muted</string>
+    <string name="account_alerts_on">Alerts enabled</string>
+    <string name="bb_card_summary">Builders %1$d/%2$d · Star Lab: %3$s</string>
+    <string name="bb_hero_machine_short">Machine</string>
+    <string name="bb_hero_copter_short">Copter</string>
+    <string name="capital_card_title">Clan Capital</string>
+    <string name="capital_hall_level">Capital Hall %1$d</string>
+    <string name="capital_card_points">Points</string>
+    <string name="capital_card_districts">Districts</string>
+    <string name="capital_card_medals">Medals</string>
 </resources>

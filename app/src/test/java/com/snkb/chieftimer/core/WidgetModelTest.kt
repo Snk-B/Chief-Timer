@@ -52,7 +52,8 @@ class WidgetModelTest {
         assertEquals(RowButton.LAB_ASSISTANT, m.labRow.button)
         assertEquals("Spirit Fox → 8" to "2d 17h", m.petRow.let { it.label to it.staticStatus })
 
-        assertEquals(listOf(FooterPart("Helpers: Cake-A-Pult Damage · Dragon")), m.footerLeft)
+        assertTrue(m.footerLeft.any { it.text.startsWith("Apprentice: in ") })
+        assertTrue(m.footerLeft.any { it.text.startsWith("Lab Assist.: in ") })
         assertEquals("synced 1h ago", m.footerRight)
         assertFalse(m.syncFailed)
     }
@@ -91,7 +92,7 @@ class WidgetModelTest {
         assertEquals(1f, module.progress)
         assertEquals(RowButton.NONE, module.button)
         assertEquals(
-            listOf(FooterPart("Apprentice idle", FooterTone.IDLE), FooterPart(" · "), FooterPart("Assistant: Dragon")),
+            listOf(FooterPart("Apprentice: Free", FooterTone.IDLE), FooterPart("\n"), FooterPart("Lab Assist.: Free", FooterTone.IDLE)),
             m.footerLeft,
         )
         assertEquals("synced 20h ago", m.footerRight)
@@ -108,7 +109,7 @@ class WidgetModelTest {
         // Everything that was running is done; the free Star Laboratory only has its idle row.
         assertTrue(m.allRows.filter { it.kind != RowKind.IDLE }.all { it.kind == RowKind.COMPLETED })
         assertEquals(RowKind.IDLE, m.starLabRow?.kind)
-        assertEquals("Apprentice idle · Assistant idle", m.footerLeft.joinToString("") { it.text })
+        assertEquals("Apprentice: Free\nLab Assist.: Free", m.footerLeft.joinToString("") { it.text })
         assertEquals("synced 30d ago", m.footerRight)
         assertNull(m.nextChangeAt?.takeIf { it < t0 + 30L * 86400 })
     }

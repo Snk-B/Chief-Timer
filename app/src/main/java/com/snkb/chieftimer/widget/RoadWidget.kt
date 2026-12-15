@@ -105,6 +105,15 @@ class RoadWidgetReceiver : AppWidgetProvider() {
     }
 }
 
+/** Which village a Road to max widget displays: Home Village (default) or Builder Base. */
+object RoadWidgetVillage {
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("road_widget", Context.MODE_PRIVATE)
+    fun builderBase(c: Context, id: Int): Boolean = prefs(c).getBoolean("bb_$id", false)
+    fun setBuilderBase(c: Context, id: Int, bb: Boolean) {
+        prefs(c).edit().putBoolean("bb_$id", bb).apply()
+    }
+}
+
 object RoadWidgetUpdater {
     private const val WIDE_DP = 200
     private val lastDrawn = ConcurrentHashMap<Int, Int>()
@@ -136,21 +145,125 @@ object RoadWidgetUpdater {
             )
             val builders = if (tag == null) 1 else
                 AppSettings(totalBuildersOverride = acctSettings?.totalBuildersOverride).totalBuilders(export)
-            val baseRoad = export?.let { RoadToMaxCalc.compute(data, it) }
+            val wantBb = RoadWidgetVillage.builderBase(app, id)
+            val bbRoad = if (wantBb && export != null) RoadToMaxCalc.computeBuilderBase(data, export) else null
+            val baseRoad = if (bbRoad == null) export?.let { RoadToMaxCalc.compute(data, it) } else null
             val gp = if (applyGp && tag != null) com.snkb.chieftimer.sync.GoldPassStore.reduction(app, tag) else com.snkb.chieftimer.core.GoldPassReduction.NONE
             val road = baseRoad?.withGoldPass(gp)
+            val bbBuilders = if (export?.ownedLevels?.get(1000039)?.isNotEmpty() == true) 2 else 1
             val theme = repo.getWidgetTheme(id)
             val widthDp = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
             val pal = renderer.palette(theme)
             val font = com.snkb.chieftimer.ui.theme.AppFontStore.get(app)
             val widgetFont = com.snkb.chieftimer.ui.theme.AppFontStore.widgetUsesAppFont(app)
             val winter = WinterVillageGate.active(app)
-            val signature = Objects.hash(road, theme, pal.gold, pal.sub, widthDp >= WIDE_DP, tag, name, builders, multi, townHallTheme, font, widgetFont, winter, Locale.getDefault())
+            val signature = Objects.hash(road, bbRoad, wantBb, bbBuilders, theme, pal.gold, pal.sub, widthDp >= WIDE_DP, tag, name, builders, multi, townHallTheme, font, widgetFont, winter, Locale.getDefault())
             if (!force && lastDrawn[id] == signature) continue
-            runCatching { manager.updateAppWidget(id, render(app, renderer, road, theme, widthDp >= WIDE_DP, name, builders, id, multi, tag, townHallTheme)) }
-                .onSuccess { lastDrawn[id] = signature }
+            runCatching {
+                val views = if (bbRoad != null) {
+                    renderBuilderBase(app, renderer, bbRoad, theme, widthDp >= WIDE_DP, name, bbBuilders, id, multi, tag)
+                } else {
+                    render(app, renderer, road, theme, widthDp >= WIDE_DP, name, builders, id, multi, tag, townHallTheme)
+                }
+                manager.updateAppWidget(id, views)
+            }.onSuccess { lastDrawn[id] = signature }
         }
         return ids.size
+    }
+
+    private fun renderBuilderBase(
+        context: Context,
+        renderer: WidgetRenderer,
+        bb: com.snkb.chieftimer.core.BuilderBaseRoad,
+        theme: String,
+        wide: Boolean,
+        name: String?,
+        bbBuilders: Int,
+        appWidgetId: Int,
+        multipleAccounts: Boolean,
+        accountTag: String? = null,
+    ): RemoteViews {
+        val ctx = LanguageManager.wrap(context)
+        val t = renderer.palette(theme)
+        val icons = WidgetIcons.get(context)
+        val density = context.resources.displayMetrics.density
+        val iconPx = (26 * density).toInt() * 2
+        val rv = RemoteViews(context.packageName, R.layout.widget_road)
+        rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
+        rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
+        rv.setTextColor(R.id.who, t.text)
+        rv.setTextColor(R.id.empty, t.text)
+
+        val bhBmp = icons.bitmapForLevel(1000034, bb.builderHall, iconPx)
+        if (bhBmp != null) {
+            rv.setImageViewBitmap(R.id.who_th_icon, bhBmp)
+            rv.setViewVisibility(R.id.who_th_icon, View.VISIBLE)
+        } else {
+            rv.setViewVisibility(R.id.who_th_icon, View.GONE)
+        }
+
+        rv.setViewVisibility(R.id.empty, View.GONE)
+        rv.setViewVisibility(R.id.body, View.VISIBLE)
+        val bhPrefix = ctx.getString(R.string.widget_bh_tag, bb.builderHall)
+        val switchTag = if (multipleAccounts) " ⇄" else null
+        val head = listOfNotNull(name, ctx.getString(R.string.road_widget_title), bhPrefix).joinToString(" · ") + (switchTag ?: "")
+        rv.setTextViewText(R.id.who, head)
+        val headParts = listOfNotNull(
+            name?.let { WidgetTextImage.Part("$it · ", 14.5f, t.text) },
+            WidgetTextImage.Part(ctx.getString(R.string.road_widget_title), 14.5f, t.text),
+            WidgetTextImage.Part(" · $bhPrefix", 12.5f, t.gold),
+            switchTag?.let { WidgetTextImage.Part(it, 12.5f, t.sub) },
+        )
+        WidgetTextImage.apply(context, rv, R.id.who, R.id.who_img, headParts, maxWidthDp = 240f, heightDp = 20f)
+        val openApp = openAppIntent(context, accountTag)
+        rv.setOnClickPendingIntent(R.id.panel, openApp)
+        if (multipleAccounts && appWidgetId > 0) {
+            val sw = switchRoadAccountIntent(context, appWidgetId)
+            rv.setOnClickPendingIntent(R.id.who, sw)
+            rv.setOnClickPendingIntent(R.id.who_img, sw)
+            rv.setOnClickPendingIntent(R.id.who_th_icon, sw)
+        } else {
+            rv.setOnClickPendingIntent(R.id.who, openApp)
+            rv.setOnClickPendingIntent(R.id.who_img, openApp)
+            rv.setOnClickPendingIntent(R.id.who_th_icon, openApp)
+        }
+
+        fun row(label: String, value: String, building: Int?, drawable: Int?): RemoteViews {
+            val r = RemoteViews(context.packageName, R.layout.widget_road_row)
+            r.setInt(R.id.row, "setBackgroundResource", t.rowSlot)
+            r.setTextViewText(R.id.label, label)
+            r.setTextColor(R.id.label, t.sub)
+            r.setTextViewText(R.id.value, value)
+            r.setTextColor(R.id.value, t.gold)
+            WidgetTextImage.apply(
+                context, r, R.id.value, R.id.value_img,
+                listOf(WidgetTextImage.Part(value, 12.5f, t.gold)),
+                maxWidthDp = 110f, heightDp = 15f,
+            )
+            val bmp = building?.let { icons.bitmapForLevel(it, null, iconPx) }
+            when {
+                bmp != null -> r.setImageViewBitmap(R.id.icon, bmp)
+                drawable != null -> r.setImageViewResource(R.id.icon, drawable)
+                else -> r.setViewVisibility(R.id.icon, View.GONE)
+            }
+            return r
+        }
+
+        val day = ctx.getString(R.string.time_day_short)
+        val totalRes = bb.masterBuilderWork + bb.starLab
+        rv.removeAllViews(R.id.col_time)
+        rv.addView(R.id.col_time, row(ctx.getString(R.string.road_widget_builders), duration(bb.builderSeconds(bbBuilders), day), 1000034, R.drawable.road_builders))
+        rv.addView(R.id.col_time, row(ctx.getString(R.string.road_bb_star_lab), duration(bb.starLab.seconds, day), 1000046, R.drawable.road_lab))
+
+        rv.removeAllViews(R.id.col_res)
+        if (wide) {
+            rv.setViewVisibility(R.id.col_res, View.VISIBLE)
+            rv.addView(R.id.col_res, row(ctx.getString(R.string.resource_builder_gold), compact(totalRes.gold), null, R.drawable.bb_gold))
+            rv.addView(R.id.col_res, row(ctx.getString(R.string.resource_builder_elixir), compact(totalRes.elixir), null, R.drawable.bb_elixir))
+        } else {
+            rv.setViewVisibility(R.id.col_res, View.GONE)
+        }
+        return rv
     }
 
     private fun render(
@@ -326,11 +439,13 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                 val repo = remember { StateRepository(context) }
                 val accounts by repo.accounts.collectAsState(initial = emptyList())
                 var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
+                var selectedBb by rememberSaveable { mutableStateOf(false) }
 
                 LaunchedEffect(appWidgetId) {
                     val existingTheme = repo.getWidgetTheme(appWidgetId)
                     selectedTheme = ChiefThemeMode.fromKey(existingTheme).key
                     selectedTag = repo.getWidgetAccount(appWidgetId) ?: repo.selectedAccountTag.first()
+                    selectedBb = RoadWidgetVillage.builderBase(context, appWidgetId)
                 }
                 LaunchedEffect(accounts) {
                     if (selectedTag == null || accounts.none { it.tag == selectedTag }) {
@@ -400,6 +515,33 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                             item {
                                 TavernStoneCard {
                                     ClashOutlinedText(
+                                        text = stringResource(R.string.road_widget_village_title),
+                                        fontSize = 16.5.sp,
+                                        color = TavernGold,
+                                        strokeWidth = 4.5f,
+                                    )
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Clash3DButton(
+                                            onClick = { selectedBb = false },
+                                            style = if (!selectedBb) ClashButtonStyle.GOLD else ClashButtonStyle.STONE,
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            ClashOutlinedText(stringResource(R.string.road_village_home), fontSize = 12.5.sp)
+                                        }
+                                        Clash3DButton(
+                                            onClick = { selectedBb = true },
+                                            style = if (selectedBb) ClashButtonStyle.GOLD else ClashButtonStyle.STONE,
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            ClashOutlinedText(stringResource(R.string.road_village_bb), fontSize = 12.5.sp)
+                                        }
+                                    }
+                                }
+                            }
+
+                            item {
+                                TavernStoneCard {
+                                    ClashOutlinedText(
                                         text = stringResource(R.string.widget_theme),
                                         fontSize = 16.5.sp,
                                         color = TavernGold,
@@ -435,6 +577,7 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                                     lifecycleScope.launch {
                                         selectedTag?.let { repo.setWidgetAccount(appWidgetId, it) }
                                         repo.setWidgetTheme(appWidgetId, selectedTheme)
+                                        RoadWidgetVillage.setBuilderBase(this@RoadWidgetConfigActivity, appWidgetId, selectedBb)
                                         RoadWidgetUpdater.updateAll(this@RoadWidgetConfigActivity, force = true)
                                         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
                                         finish()

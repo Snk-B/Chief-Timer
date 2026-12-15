@@ -1038,4 +1038,22 @@
     <string name="next_free_all_accounts_hint">Lista o próximo término de cada vila cadastrada</string>
     <string name="refresh_hint">Puxe para baixo para atualizar</string>
     <string name="about_credits_royaleapi">Consultas opcionais à API oficial do Clash usam o proxy da RoyaleAPI. Obrigado à equipe RoyaleAPI.</string>
+    <string name="widget_bh_tag">CB%1$d</string>
+    <string name="road_widget_village_title">Vila</string>
+    <string name="widget_helper_avl_in">%1$s: em %2$s</string>
+    <string name="widget_helper_free">%1$s: Livre</string>
+    <string name="widget_helper_apprentice_short">Aprendiz</string>
+    <string name="widget_helper_assistant_short">Assist. Lab</string>
+    <string name="account_avatar_title">Foto de perfil</string>
+    <string name="account_avatar_default">Centro de Vila</string>
+    <string name="account_alerts_muted">Alertas silenciados</string>
+    <string name="account_alerts_on">Alertas ativos</string>
+    <string name="bb_card_summary">Construtores %1$d/%2$d · Lab Estelar: %3$s</string>
+    <string name="bb_hero_machine_short">Máquina</string>
+    <string name="bb_hero_copter_short">Helicóptero</string>
+    <string name="capital_card_title">Capital do Clã</string>
+    <string name="capital_hall_level">Salão da Capital %1$d</string>
+    <string name="capital_card_points">Pontos</string>
+    <string name="capital_card_districts">Distritos</string>
+    <string name="capital_card_medals">Medalhas</string>
 </resources>

@@ -194,10 +194,8 @@ class Export3Test {
         assertEquals(1 - 41921 / 907200f, m.builderRows[0].progress, 1e-4f)
         assertEquals(listOf(28000000), m.builderRows[2].iconIds)
         assertEquals(listOf("IT", "WT", "BK", "S", "S", "RC", "L"), m.builderRows.map { it.initials })
-        assertEquals(
-            listOf(FooterPart("Apprentice idle", FooterTone.IDLE), FooterPart(" · "), FooterPart("Assistant idle", FooterTone.IDLE)),
-            m.footerLeft,
-        )
+        assertTrue(m.footerLeft.any { it.text.startsWith("Apprentice:") })
+        assertTrue(m.footerLeft.any { it.text.startsWith("Lab Assist.:") })
         assertEquals("synced just now", m.footerRight)
     }
 

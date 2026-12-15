@@ -166,6 +166,61 @@ fun TimerDashboard(
     val showHelperStuckAlert = shownModel.hasData && helperStuck && !dismissHelperStuck
     val builderHall = remember(export) { export?.let { com.snkb.chieftimer.core.Bedtime.builderHall(it) } }
     val bobPlan = remember(export, maxData) { export?.let { com.snkb.chieftimer.core.BobPlanner.compute(maxData, it) } }
+    val dashScope = rememberCoroutineScope()
+    val dashView = androidx.compose.ui.platform.LocalView.current
+    val dashContext = LocalContext.current
+    val onlineVer = com.snkb.chieftimer.online.OnlinePrefsStore.version.intValue
+    val cachedProfile = remember(onlineVer, shownModel.accountTag) {
+        if (!com.snkb.chieftimer.online.OnlinePrefsStore.hasApiKey(dashContext)) null
+        else com.snkb.chieftimer.online.ClanViews.profile(
+            com.snkb.chieftimer.online.OnlinePrefsStore.load(dashContext).of(shownModel.accountTag),
+        )
+    }
+    val cachedClan = remember(onlineVer, shownModel.accountTag) {
+        if (!com.snkb.chieftimer.online.OnlinePrefsStore.hasApiKey(dashContext)) null
+        else com.snkb.chieftimer.online.ClanViews.clan(
+            com.snkb.chieftimer.online.OnlinePrefsStore.load(dashContext).of(shownModel.accountTag),
+        )
+    }
+    val cachedLatestRaid = remember(onlineVer, shownModel.accountTag) {
+        if (!com.snkb.chieftimer.online.OnlinePrefsStore.hasApiKey(dashContext)) null
+        else com.snkb.chieftimer.online.ClanViews.raidSeasons(
+            com.snkb.chieftimer.online.OnlinePrefsStore.load(dashContext).of(shownModel.accountTag),
+        ).firstOrNull()
+    }
+    val cardPages = remember(builderHall, cachedClan) {
+        buildList {
+            add("home")
+            if (builderHall != null) add("bb")
+            if (cachedClan != null) add("capital")
+        }
+    }
+    val cardPager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { cardPages.size })
+    var lastCardPage by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(cardPager.settledPage, cardPages) {
+        val settled = cardPager.settledPage.coerceIn(0, (cardPages.size - 1).coerceAtLeast(0))
+        if (settled != lastCardPage) {
+            lastCardPage = settled
+            Haptics.tap(dashView)
+            when (cardPages.getOrNull(settled)) {
+                "bb" -> filter = TimerFilter.BUILDER_BASE
+                "home" -> if (filter == TimerFilter.BUILDER_BASE) filter = TimerFilter.ALL
+            }
+        }
+    }
+    var pendingJumpKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingJumpKey, timers, calendar) {
+        val targetKey = pendingJumpKey ?: return@LaunchedEffect
+        if (calendar) return@LaunchedEffect
+        val idx = timers.indexOfFirst { (it.row.jobKey ?: "${it.category}_${it.row.name}") == targetKey }
+        if (idx >= 0) {
+            val headerOffset = gridState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.key == "upgrades_header" }?.index
+                ?: 7
+            runCatching { gridState.animateScrollToItem((headerOffset + 1 + idx).coerceAtLeast(0)) }
+            pendingJumpKey = null
+        }
+    }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(if (wide) 2 else 1),
@@ -177,15 +232,79 @@ fun TimerDashboard(
     ) {
         if (shownModel.hasData) {
             item(key = "village_command_banner", span = { GridItemSpan(maxLineSpan) }) {
-                TavernVillageCommandBanner(
-                    model = shownModel,
-                    nowState = nowState,
-                    lastSync = lastSync,
-                    lastDiff = appState.lastDiff,
-                    busy = busy,
-                    onSync = onSync,
-                    onPickTheme = onPickTheme,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (cardPages.size == 1) {
+                        TavernVillageCommandBanner(
+                            model = shownModel,
+                            nowState = nowState,
+                            lastSync = lastSync,
+                            lastDiff = appState.lastDiff,
+                            busy = busy,
+                            onSync = onSync,
+                            onPickTheme = onPickTheme,
+                            onJumpToTimer = { key ->
+                                calendar = false
+                                filter = TimerFilter.ALL
+                                pendingJumpKey = key
+                            },
+                        )
+                    } else {
+                        androidx.compose.foundation.pager.HorizontalPager(
+                            state = cardPager,
+                            pageSpacing = 10.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { pIdx ->
+                            when (cardPages.getOrNull(pIdx)) {
+                                "bb" -> if (export != null && builderHall != null) {
+                                    BuilderBaseCommandCard(
+                                        model = shownModel,
+                                        export = export,
+                                        builderHall = builderHall,
+                                        maxData = maxData,
+                                        profile = cachedProfile,
+                                    )
+                                }
+                                "capital" -> if (cachedClan != null) {
+                                    CapitalCommandCard(
+                                        clan = cachedClan,
+                                        latestRaid = cachedLatestRaid,
+                                    )
+                                }
+                                else -> TavernVillageCommandBanner(
+                                    model = shownModel,
+                                    nowState = nowState,
+                                    lastSync = lastSync,
+                                    lastDiff = appState.lastDiff,
+                                    busy = busy,
+                                    onSync = onSync,
+                                    onPickTheme = onPickTheme,
+                                    onJumpToTimer = { key ->
+                                        calendar = false
+                                        filter = TimerFilter.ALL
+                                        pendingJumpKey = key
+                                    },
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            cardPages.indices.forEach { dot ->
+                                val active = dot == cardPager.currentPage
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 3.dp)
+                                        .size(if (active) 7.dp else 5.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(if (active) TavernGold else Color.White.copy(alpha = 0.35f))
+                                        .clickable { dashScope.launch { cardPager.animateScrollToPage(dot) } },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         } else {
             item(key = "welcome_tavern", span = { GridItemSpan(maxLineSpan) }) {
@@ -318,6 +437,7 @@ private fun TavernVillageCommandBanner(
     busy: Boolean,
     onSync: () -> Unit,
     onPickTheme: (String) -> Unit,
+    onJumpToTimer: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -455,6 +575,10 @@ private fun TavernVillageCommandBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    if (onlineProfile.expLevel > 0) {
+                        Image(painter = painterResource(R.drawable.game_xp), contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text("${onlineProfile.expLevel}", style = MaterialTheme.typography.labelSmall, color = TavernGold)
+                    }
                     Image(painter = painterResource(R.drawable.game_trophy), contentDescription = null, modifier = Modifier.size(14.dp))
                     Text("${onlineProfile.trophies}", style = MaterialTheme.typography.labelSmall, color = Color.White)
                     Image(painter = painterResource(R.drawable.game_war_star), contentDescription = null, modifier = Modifier.size(14.dp))
@@ -486,6 +610,7 @@ private fun TavernVillageCommandBanner(
                         ),
                     )
                     .border(1.dp, TavernGold.copy(alpha = 0.78f), ribbonShape)
+                    .clickable { onJumpToTimer(next.row.jobKey ?: "${next.category}_${next.row.name}") }
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {

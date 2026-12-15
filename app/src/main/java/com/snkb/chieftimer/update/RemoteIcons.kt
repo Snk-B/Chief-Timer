@@ -59,7 +59,7 @@ object RemoteIcons {
         scope.launch {
             val path = paths(app)[id.toString()]?.let { levelPath(it, level) } ?: return@launch
             if (!safePath(path)) return@launch
-            val bytes = levelGate.withPermit { runCatching { download(HOST + path) }.getOrNull() } ?: return@launch
+            val bytes = levelGate.withPermit { runCatching { download(url(path)) }.getOrNull() } ?: return@launch
             val dir = File(app.filesDir, "remote_icons").also { it.mkdirs() }
             val tmp = File(dir, "$key.tmp")
             tmp.writeBytes(bytes)
@@ -81,6 +81,8 @@ object RemoteIcons {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val dir = File(app.filesDir, "remote_icons").also { it.mkdirs() }
         val now = System.currentTimeMillis()
+        // Pictures whose path holds an apostrophe were refused before; retry once immediately.
+        if (prefs.getInt("apostrophe_retry", 0) < 1) prefs.edit().remove("last_try").putInt("apostrophe_retry", 1).apply()
         val known = paths(app)
         val all = known.entries.toList()
         val refreshAll = fullRefreshDue(prefs, now)
@@ -101,7 +103,7 @@ object RemoteIcons {
                 async {
                     gate.withPermit {
                         if (!safePath(path)) return@withPermit false
-                        val bytes = runCatching { download(HOST + path) }.getOrNull() ?: return@withPermit false
+                        val bytes = runCatching { download(url(path)) }.getOrNull() ?: return@withPermit false
                         val tmp = File(dir, "$name.tmp")
                         tmp.writeBytes(bytes)
                         tmp.renameTo(File(dir, "$name.webp"))
@@ -144,10 +146,15 @@ object RemoteIcons {
         return out
     }
 
-    /** Only plain relative paths made of letters, digits and `_ - . /` are allowed. */
+    /**
+     * Only plain relative paths made of letters, digits and `_ - . /` are allowed, plus the apostrophe some item names
+     * carry (`otto's_outpost`, `builder's_hut`); [url] sends it encoded.
+     */
     internal fun safePath(path: String): Boolean =
         path.isNotEmpty() && path.length < 200 && !path.contains("..") && !path.startsWith("/") &&
-            path.all { it.isLetterOrDigit() || it in "_-./" } && path.endsWith(".webp")
+            path.all { it.isLetterOrDigit() || it in "_-./'" } && path.endsWith(".webp")
+
+    internal fun url(path: String): String = HOST + path.replace("'", "%27")
 
     private fun download(url: String): ByteArray? {
         val conn = URL(url).openConnection() as HttpURLConnection

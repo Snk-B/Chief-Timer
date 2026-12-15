@@ -359,7 +359,8 @@ object WidgetUpdater {
                         accountCache[acct.tag] = state to acctSettings
                     }
                     if (fresh.isNotEmpty()) {
-                        if (globalSettings.notificationsEnabled) {
+                        val acctMuted = com.snkb.chieftimer.notify.AccountMute.isMuted(app, acct.tag)
+                        if (globalSettings.notificationsEnabled && !acctMuted) {
                             val jobArt = state.export?.jobs?.associate { job ->
                                 job.key to (listOf(job.dataId) to job.targetLevel)
                             }.orEmpty()
@@ -388,7 +389,7 @@ object WidgetUpdater {
                     FinishNotices.nextBedtimeCheckAt(now, sleepWindow, zone)?.let { allFinishTimes.add(it) }
                 }
 
-                if (liveLeadSec != null && state.export != null) {
+                if (liveLeadSec != null && state.export != null && !com.snkb.chieftimer.notify.AccountMute.isMuted(app, acct.tag)) {
                     val acctModel = WidgetModelBuilder.build(
                         state, settings, names, timesData, now, acct.tag,
                         globalSettings.effectiveWidgetTheme, widgetText, GoldPassStore.reduction(app, acct.tag),
