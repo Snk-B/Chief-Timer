@@ -23,6 +23,10 @@ class ClanModelsTest {
         assertTrue(singleStep.completed)
         assertEquals(3, singleStep.shownStars)
         assertEquals(1f, singleStep.progress, 0.001f)
+
+        val pastTarget = PlayerAchievement(name = "Dragon Slayer", stars = 1, value = 2, target = 1)
+        assertTrue(pastTarget.completed)
+        assertEquals(3, pastTarget.shownStars)
     }
 
     @Test

@@ -520,10 +520,13 @@ object WidgetAlarm {
         val pi = intent(context, ChiefWidgetReceiver.ACTION_TICK, 1)
         if (atMs == null) return am.cancel(pi)
         val at = maxOf(atMs + SLACK_MS, System.currentTimeMillis() + MIN_DELAY_MS)
+        // Wake-capable and allowed in Doze: a plain RTC alarm is held back for hours while the phone
+        // idles, and the chronometers (which cannot stop themselves) then count past their finish.
         try {
-            am.setExact(AlarmManager.RTC, at, pi)
+            if (canScheduleExact(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         } catch (e: SecurityException) {
-            am.setWindow(AlarmManager.RTC, at, 60_000L, pi)
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         }
     }
 

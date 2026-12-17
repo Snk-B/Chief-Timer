@@ -887,6 +887,7 @@ fun LazyListScope.personalizationSectionItems(
         }
     }
 
+    item(key = "pers_app_icon") { AppIconCard() }
     item(key = "pers_language") {
         SectionCard(stringResource(R.string.settings_language)) {
             LanguageSetting()

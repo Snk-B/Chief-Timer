@@ -1054,4 +1054,16 @@
     <string name="capital_card_points">Points</string>
     <string name="capital_card_districts">Districts</string>
     <string name="capital_card_medals">Medals</string>
+    <string name="support_cat_thanks">Thanks for using Chief Timer</string>
+    <string name="road_item_congrats">Congratulations, you maxed this!</string>
+    <string name="icon_card_title">App icon</string>
+    <string name="icon_card_note">Some launchers briefly close the app when changing the icon.</string>
+    <string name="icon_default">Default</string>
+    <string name="icon_colour">Colour</string>
+    <string name="icon_flat">Flat</string>
+    <string name="icon_hand_drawn">Sketch</string>
+    <string name="icon_neon">Neon</string>
+    <string name="icon_clay">Clay</string>
+    <string name="icon_neumorphism">Soft</string>
+    <string name="icon_winter">Winter</string>
 </resources>

@@ -2339,17 +2339,46 @@ private fun ItemGrid(
                             modifier = Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 2.dp),
                         )
                     }
-                    Text(
-                        text = item.lowest.toString(),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (item.maxed) pal.pillActiveText else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(3.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (item.maxed) pal.pillActiveTop else pal.cardBot.copy(alpha = 0.92f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
+                    if (item.maxed) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(2.dp)
+                                .size(width = 22.dp, height = 28.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.road_maxed_badge),
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            Text(
+                                text = item.lowest.toString(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    shadow = androidx.compose.ui.graphics.Shadow(
+                                        color = Color(0xFF3A1A00),
+                                        offset = androidx.compose.ui.geometry.Offset(0f, 0f),
+                                        blurRadius = 5f,
+                                    ),
+                                ),
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = item.lowest.toString(),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(pal.cardBot.copy(alpha = 0.92f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
                 }
             }
         }
@@ -2432,11 +2461,19 @@ private fun ItemSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Text(
-                text = stringResource(R.string.road_levels_left, item.levelsLeft),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (item.maxed) {
+                Text(
+                    text = stringResource(R.string.road_item_congrats),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = pal.accentLight,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.road_levels_left, item.levelsLeft),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (left.seconds > 0) {
                 Text(
                     text = stringResource(R.string.road_item_time, formatDuration(left.seconds, dayUnit)),

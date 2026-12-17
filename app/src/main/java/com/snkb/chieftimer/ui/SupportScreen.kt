@@ -330,6 +330,7 @@ fun SupportScreen(state: AppState, buildModel: (Long) -> WidgetModel, log: SyncL
                 })
             }
         }
+        item(key = "support_cat") { SupportCat() }
     }
     if (showHelp) HelpDialog(onDismiss = { showHelp = false })
 }
