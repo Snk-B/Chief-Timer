@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,8 @@ import com.snkb.chieftimer.core.RoadmapPlanner
 import com.snkb.chieftimer.core.RoadmapReason
 import com.snkb.chieftimer.core.RoadmapRule
 import com.snkb.chieftimer.core.RoadmapStyle
+import com.snkb.chieftimer.core.TimelineBuilder
+import com.snkb.chieftimer.core.TimelineScale
 import com.snkb.chieftimer.core.TimerEngine
 import com.snkb.chieftimer.core.VillageExport
 import com.snkb.chieftimer.core.VillageRoadmap
@@ -65,6 +68,7 @@ import com.snkb.chieftimer.data.Names
 import com.snkb.chieftimer.data.RoadmapPrefs
 import com.snkb.chieftimer.data.UpgradeQueueStore
 import com.snkb.chieftimer.sync.GoldPassStore
+import com.snkb.chieftimer.sync.SleepStore
 import com.snkb.chieftimer.ui.theme.LocalChiefPalette
 import com.snkb.chieftimer.ui.theme.TavernGold
 import com.snkb.chieftimer.ui.theme.TavernGoldLight
@@ -94,8 +98,14 @@ internal fun RoadmapPage(
     val gpVersion = GoldPassStore.version
     val queueVersion = UpgradeQueueStore.version
     val prefVersion = RoadmapPrefs.version
+    val sleepVersion = SleepStore.version
+    val sleepWindow = remember(sleepVersion) { SleepStore.get(context) }
     val accountTag = model.accountTag.ifBlank { export?.tag.orEmpty() }
     val dayUnit = stringResource(R.string.time_day_short)
+
+    var showTimeline by rememberSaveable(accountTag) { mutableStateOf(false) }
+    var showSleep by rememberSaveable { mutableStateOf(true) }
+    var timelineScale by rememberSaveable { mutableStateOf(TimelineScale.WEEKS) }
 
     var roadmap by remember { mutableStateOf<VillageRoadmap?>(null) }
 
@@ -210,21 +220,58 @@ internal fun RoadmapPage(
         }
 
         item(key = "roadmap_lanes_heading") {
-            ClashOutlinedText(
-                text = stringResource(R.string.roadmap_lanes_title),
-                fontSize = 17.sp,
-                color = TavernGoldLight,
-                strokeWidth = 4.5f,
-                modifier = Modifier.padding(top = 4.dp, start = 4.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, start = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ClashOutlinedText(
+                    text = stringResource(R.string.roadmap_lanes_title),
+                    fontSize = 17.sp,
+                    color = TavernGoldLight,
+                    strokeWidth = 4.5f,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TavernFilterPill(
+                        label = stringResource(R.string.roadmap_view_list),
+                        selected = !showTimeline,
+                        onClick = { showTimeline = false },
+                    )
+                    TavernFilterPill(
+                        label = stringResource(R.string.roadmap_view_timeline),
+                        selected = showTimeline,
+                        onClick = { showTimeline = true },
+                    )
+                }
+            }
         }
 
-        items(plan.lanes, key = { "lane_${it.slotNumber}" }) { lane ->
-            BuilderLaneCard(lane = lane, dayUnit = dayUnit)
-        }
+        if (showTimeline && export != null) {
+            item(key = "roadmap_timeline") {
+                val names = remember(dataVersion) { Names.get(context) }
+                val timeline = remember(plan, export, now / 60L, sleepWindow, names) {
+                    TimelineBuilder.build(plan, export, names, now, sleepWindow)
+                }
+                RoadmapTimelineCard(
+                    timeline = timeline,
+                    accountTag = accountTag,
+                    showSleep = showSleep,
+                    onToggleSleep = { showSleep = !showSleep },
+                    scale = timelineScale,
+                    onSelectScale = { timelineScale = it },
+                )
+            }
+        } else {
+            items(plan.lanes, key = { "lane_${it.slotNumber}" }) { lane ->
+                BuilderLaneCard(lane = lane, dayUnit = dayUnit)
+            }
 
-        item(key = "roadmap_lab_card") {
-            LabRoadmapCard(lab = plan.lab, dayUnit = dayUnit)
+            item(key = "roadmap_lab_card") {
+                LabRoadmapCard(lab = plan.lab, dayUnit = dayUnit)
+            }
         }
 
         item(key = "roadmap_helper_impact") {

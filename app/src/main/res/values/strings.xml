@@ -1170,4 +1170,25 @@
     <string name="status_lvl_short">Lvl %1$d</string>
     <string name="status_per_wall">%1$s / wall</string>
     <string name="status_equip_unowned">Not unlocked (starts at Lvl 1)</string>
+    <string name="roadmap_view_list">List</string>
+    <string name="roadmap_view_timeline">Timeline</string>
+    <string name="timeline_scale_days">Days</string>
+    <string name="timeline_scale_weeks">Weeks</string>
+    <string name="timeline_scale_months">Months</string>
+    <string name="timeline_sleep_toggle">🌙 Sleep</string>
+    <string name="timeline_sleep_finishes">🌙 %1$d during sleep</string>
+    <string name="timeline_collisions">⚠ %1$d finish clusters</string>
+    <string name="timeline_resource_peak">Peak: %1$d× (%2$s)</string>
+    <string name="timeline_lane_lab">Lab</string>
+    <string name="timeline_legend_active">Active</string>
+    <string name="timeline_legend_pinned">Pinned</string>
+    <string name="timeline_legend_planned">Suggested</string>
+    <string name="timeline_legend_sleep">Sleep</string>
+    <string name="timeline_starts_at">Starts</string>
+    <string name="timeline_finishes_at">Finishes</string>
+    <string name="timeline_duration">Duration</string>
+    <string name="timeline_sleep_warning">⚠ Finishes during your sleep window</string>
+    <string name="timeline_helper_active">✦ Helper linked to this upgrade</string>
+    <string name="timeline_pin">Pin to Queue</string>
+    <string name="timeline_unpin">Unpin from Queue</string>
 </resources>

@@ -1172,4 +1172,25 @@
     <string name="status_lvl_short">Nv. %1$d</string>
     <string name="status_per_wall">%1$s / muro</string>
     <string name="status_equip_unowned">Não desbloqueado (começa no Nv. 1)</string>
+    <string name="roadmap_view_list">Lista</string>
+    <string name="roadmap_view_timeline">Timeline</string>
+    <string name="timeline_scale_days">Dias</string>
+    <string name="timeline_scale_weeks">Semanas</string>
+    <string name="timeline_scale_months">Meses</string>
+    <string name="timeline_sleep_toggle">🌙 Sono</string>
+    <string name="timeline_sleep_finishes">🌙 %1$d no sono</string>
+    <string name="timeline_collisions">⚠ %1$d colisões</string>
+    <string name="timeline_resource_peak">Pico: %1$d× (%2$s)</string>
+    <string name="timeline_lane_lab">Lab</string>
+    <string name="timeline_legend_active">Ativo</string>
+    <string name="timeline_legend_pinned">Fixado</string>
+    <string name="timeline_legend_planned">Sugerido</string>
+    <string name="timeline_legend_sleep">Sono</string>
+    <string name="timeline_starts_at">Início</string>
+    <string name="timeline_finishes_at">Término</string>
+    <string name="timeline_duration">Duração</string>
+    <string name="timeline_sleep_warning">⚠ Termina dentro da sua janela de sono</string>
+    <string name="timeline_helper_active">✦ Ajudante vinculado a esta melhoria</string>
+    <string name="timeline_pin">Fixar na Fila</string>
+    <string name="timeline_unpin">Remover da Fila</string>
 </resources>
