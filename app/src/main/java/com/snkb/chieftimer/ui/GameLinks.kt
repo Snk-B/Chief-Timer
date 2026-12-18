@@ -11,7 +11,7 @@ const val CLASH_MORE_SETTINGS_LINK = "https://link.clashofclans.com/en/?action=O
 /** Opens a link (the game picks it up when installed, otherwise the browser). False if nothing could open it. */
 fun openGameLink(context: Context, url: String): Boolean {
     val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
-    if (uri.scheme != "https" && uri.scheme != "http") return false
+    if (!uri.scheme.equals("https", ignoreCase = true)) return false
     return try {
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true

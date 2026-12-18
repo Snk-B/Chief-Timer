@@ -16,8 +16,15 @@ const fs = require('fs');
 const [inFile, outFile] = process.argv.slice(2);
 const data = JSON.parse(fs.readFileSync(inFile, 'utf8'));
 const RES = { Gold: 0, Elixir: 1, 'Dark Elixir': 2, 'Gold or Elixir': 3, 'Builder Gold': 4, 'Builder Elixir': 5 };
-const SKIP_IDS = new Set([1000001 /* Town Hall */, 1000015 /* Builder's Hut */, 1000064 /* B.O.B's Hut */]);
-const BUILDING_CAT = { Defense: 'd', Army: 'a', Resource: 'r', Helper: 'p' };
+const SKIP_IDS = new Set([1000001 /* Town Hall */, 1000064 /* B.O.B's Hut */]);
+const BUILDING_CAT = { Defense: 'd', Army: 'a', Resource: 'r', Helper: 'p', Worker: 'd' };
+const PROD_BLDG = { Barracks: 'b', 'Dark Barracks': 'd', Workshop: 'w', 'Squad Barracks': 's' };
+const DEPLETING_SUPERCHARGES = {
+  1000013: [[208800, 5500000, 0, 18], [306000, 4250000, 0, 18]],
+  1000027: [[259200, 8000000, 0, 18], [360000, 5000000, 0, 18]],
+  1000086: [[345600, 120000, 2, 18], [414000, 120000, 2, 18]],
+  1000089: [[338400, 8500000, 0, 18], [388800, 7000000, 0, 18]],
+};
 const warnings = [];
 const items = {};
 let previous = {};
@@ -59,14 +66,14 @@ function iconPath(group, o, levels, bb = false) {
   }
 }
 
-function add(o, kind, cat, steps, group, bb = false) {
+function add(o, kind, cat, steps, group, bb = false, extra = {}) {
   if (!steps.length) return;
   // A step without a Town Hall requirement would break the app's parser: assume the newest Town Hall (and say so).
   for (const st of steps) {
     // Builder Base steps without a requirement (the Builder Hall itself, B.O.B Control) can be done at any Builder Hall level.
     if (typeof st[3] !== 'number') { warnings.push(`${o.name}: no Town Hall requirement in ClashKing data, assumed ${bb ? 'Builder Hall 1' : 'Town Hall ' + MAX_TH}`); st[3] = bb ? 1 : MAX_TH; }
   }
-  items[o._id] = { k: kind, c: cat, n: bb ? counts(o._id, bbUnlocked, MAX_BH) : counts(o._id), l: steps, nm: o.name, i: iconPath(group, o, steps.length, bb) };
+  items[o._id] = { k: kind, c: cat, n: bb ? counts(o._id, bbUnlocked, MAX_BH) : counts(o._id), l: steps, nm: o.name, i: iconPath(group, o, steps.length, bb), ...extra };
 }
 const res = (o, name) => {
   const r = RES[o.upgrade_resource];
@@ -81,7 +88,18 @@ for (const o of data.buildings) {
   if (o.type === 'Wall') {
     add(o, 'w', 'p', o.levels.map(l => [l.build_time || 0, l.build_cost || 0, l.level >= 5 ? 3 : 0, l.required_townhall]), 'buildings');
   } else if (cat) {
-    add(o, 'b', cat, o.levels.map(l => [l.build_time || 0, l.build_cost || 0, res(o, o.name), l.required_townhall]), 'buildings');
+    const scOverride = DEPLETING_SUPERCHARGES[o._id];
+    const scObj = o.levels.map(l => l.supercharge).filter(Boolean).pop();
+    const extra = {};
+    if (scOverride) {
+      extra.sc = scOverride;
+      extra.ds = 1;
+    } else if (scObj && Array.isArray(scObj.levels) && scObj.levels.length) {
+      const scRes = RES[scObj.upgrade_resource] ?? 0;
+      const scTh = typeof scObj.required_townhall === 'number' ? scObj.required_townhall : MAX_TH;
+      extra.sc = scObj.levels.map(sl => [sl.build_time || 0, sl.build_cost || 0, scRes, scTh]);
+    }
+    add(o, 'b', cat, o.levels.map(l => [l.build_time || 0, l.build_cost || 0, res(o, o.name), l.required_townhall]), 'buildings', false, extra);
     // Buildings ClashKing has no levels for: keep what we had (no icon path, they ship with the app).
     if (!o.levels.length && previous[o._id]) { items[o._id] = previous[o._id]; warnings.push(`${o.name}: no levels in ClashKing data, kept the old steps`); }
   } // Worker and similar are not upgrades we track
@@ -100,7 +118,7 @@ for (const o of data.traps) {
       if (!Array.isArray(m.levels) || !m.levels.length) continue;
       const steps = m.levels.map(l => [l.build_time || 0, l.build_cost || 0, res(m, m.name), l.required_townhall]);
       for (const st of steps) if (typeof st[3] !== 'number') { warnings.push(`${m.name}: no Town Hall requirement in ClashKing data, assumed Town Hall ${MAX_TH}`); st[3] = MAX_TH; }
-      items[m._id] = { k: 'b', c: 'c', n: null, l: steps, nm: m.name, i: `buildings/seasonal-defense/${clean(d.name)}/level_1.webp` };
+      items[m._id] = { k: 'b', c: 'c', n: null, l: steps, nm: m.name, i: `buildings/seasonal-defense/${clean(d.name)}/level_1.webp`, ...(d._id ? { pd: d._id } : {}), ...(d.name ? { pn: d.name } : {}) };
     }
   }
 }
@@ -122,7 +140,11 @@ for (const [group, kind, cat] of [['troops', 'l', 'a'], ['spells', 'l', 'a'], ['
     // Only things with an upgrade cost are researched or levelled by the player; super, seasonal and event troops and
     // spells have none.
     if (!o.levels.some(l => (l.upgrade_cost || 0) > 0)) continue;
-    add(o, kind, cat, nextLevelSteps(o), group);
+    const extra = {
+      ...(group === 'troops' && PROD_BLDG[o.production_building] ? { pb: PROD_BLDG[o.production_building] } : {}),
+      ...(o.production_building_level > 0 ? { pbl: o.production_building_level } : {}),
+    };
+    add(o, kind, cat, nextLevelSteps(o), group, false, extra);
   }
 }
 
@@ -138,7 +160,11 @@ for (const o of data.equipment || []) {
     if (c.glowy_ore || c.starry_ore) step.push(c.glowy_ore || 0, c.starry_ore || 0);
     steps.push(step);
   }
-  add(o, 'e', 'a', steps, 'equipment');
+  add(o, 'e', 'a', steps, 'equipment', false, {
+    ...(o.hero ? { hr: o.hero } : {}),
+    ...(o.rarity ? { rr: o.rarity } : {}),
+    ...(o.production_building_level > 0 ? { pbl: o.production_building_level } : {}),
+  });
 }
 
 // Builder Base (kinds in capitals so the home village code never mixes them up): B buildings and traps, M the Battle
@@ -163,7 +189,14 @@ for (const [group, kind] of [['troops', 'S'], ['heroes', 'M']]) {
   }
 }
 
+const helpersMap = {};
+for (const h of data.helpers || []) {
+  if (!Array.isArray(h.levels) || !h.levels.length) continue;
+  helpersMap[h._id] = h.levels.map(l => [0, l.upgrade_cost || 0, 7, typeof l.required_townhall === 'number' ? l.required_townhall : MAX_TH]);
+}
+const thSteps = townHall.levels.map(l => [l.build_time || 0, l.build_cost || 0, 0, l.level || 1]);
+
 const sorted = Object.fromEntries(Object.keys(items).map(Number).sort((a, b) => a - b).map(k => [k, items[k]]));
-fs.writeFileSync(outFile, JSON.stringify({ source: 'ClashKingAssets static_data.json', maxTh: MAX_TH, items: sorted }) + '\n');
+fs.writeFileSync(outFile, JSON.stringify({ source: 'ClashKingAssets static_data.json', schema: 3, maxTh: MAX_TH, wc: { '20': 150 }, th: thSteps, hp: helpersMap, items: sorted }) + '\n');
 console.log(`${Object.keys(sorted).length} items, max Town Hall ${MAX_TH}`);
 warnings.forEach(w => console.warn('warning:', w));

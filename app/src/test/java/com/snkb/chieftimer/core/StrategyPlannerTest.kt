@@ -164,7 +164,7 @@ class StrategyPlannerTest {
         assertEquals(850L, scaled.lab.seconds)
         assertEquals(8_500L, scaled.lab.elixir)
         assertEquals(8_000L, scaled.walls.goldOrElixir)
-        assertEquals(1000L, scaled.pets.seconds)
+        assertEquals(850L, scaled.pets.seconds)
         assertEquals(500L, scaled.equipment.shinyOre)
     }
 

@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -36,28 +37,56 @@ class MaxItem(
     val name: String? = null,
     /** Where the picture is on assets.clashk.ing, used when the app has no bundled icon for the item. */
     val icon: String? = null,
+    /** Supercharge steps for max-level home defenses (`[build_time, build_cost, resource, required_townhall]`). */
+    val superchargeSteps: List<MaxStep> = emptyList(),
+    /** Production building for lab troops: `'b'` Barracks, `'d'` Dark Barracks, `'w'` Workshop, `'s'` Squad Barracks. */
+    val prodBuilding: Char? = null,
+    /** For Crafting Station modules: parent seasonal defense ID and name. */
+    val parentId: Int? = null,
+    val parentName: String? = null,
+    /** True when Clash Ninja flags this building's current supercharges as depleting soon. */
+    val depletesSoon: Boolean = false,
+    /** Hero name for hero equipment (e.g. `"Barbarian King"`). */
+    val heroName: String? = null,
+    /** Equipment rarity (`"Common"` / `"Epic"`). */
+    val rarity: String? = null,
+    /** Required production building level to unlock (when > 0). */
+    val prodBuildingLevel: Int? = null,
+    val resourceCode: Int = steps.firstOrNull()?.resource ?: 0,
 )
 
-class MaxData(val maxTownHall: Int, val items: Map<Int, MaxItem>) {
+class MaxData(
+    val maxTownHall: Int,
+    val items: Map<Int, MaxItem>,
+    val schemaVersion: Int = 1,
+    /** Helper gem upgrade steps (`dataId -> steps`), resource `7` = Gems, `seconds = 0`. */
+    val helpers: Map<Int, List<MaxStep>> = emptyMap(),
+    /** Staged wall caps by wall level (e.g. `20 -> 150` at TH19). */
+    val wallCaps: Map<Int, Int> = emptyMap(),
+    /** Home Town Hall upgrade steps (`steps[i]` is step TO level `i + 1`). */
+    val townHallSteps: List<MaxStep> = emptyList(),
+) {
     companion object {
         val EMPTY = MaxData(0, emptyMap())
+
+        private fun parseSteps(arr: JsonArray?): List<MaxStep> = arr?.map {
+            val a = it.jsonArray
+            MaxStep(
+                a[0].jsonPrimitive.long,
+                a[1].jsonPrimitive.long,
+                a[2].jsonPrimitive.int,
+                a[3].jsonPrimitive.int,
+                a.getOrNull(4)?.jsonPrimitive?.long ?: 0,
+                a.getOrNull(5)?.jsonPrimitive?.long ?: 0,
+            )
+        }.orEmpty()
 
         fun fromJson(text: String): MaxData {
             val root = Json.parseToJsonElement(text).jsonObject
             val items = root["items"]!!.jsonObject.entries.associate { (id, v) ->
                 val o = v.jsonObject
                 val counts = (o["n"] as? JsonArray)?.map { it.jsonPrimitive.int }
-                val steps = o["l"]!!.jsonArray.map {
-                    val a = it.jsonArray
-                    MaxStep(
-                        a[0].jsonPrimitive.long,
-                        a[1].jsonPrimitive.long,
-                        a[2].jsonPrimitive.int,
-                        a[3].jsonPrimitive.int,
-                        a.getOrNull(4)?.jsonPrimitive?.long ?: 0,
-                        a.getOrNull(5)?.jsonPrimitive?.long ?: 0,
-                    )
-                }
+                val steps = parseSteps(o["l"]!!.jsonArray)
                 id.toInt() to MaxItem(
                     o["k"]!!.jsonPrimitive.content.single(),
                     counts,
@@ -65,9 +94,31 @@ class MaxData(val maxTownHall: Int, val items: Map<Int, MaxItem>) {
                     o["c"]?.jsonPrimitive?.content?.singleOrNull() ?: 'p',
                     o["nm"]?.jsonPrimitive?.content,
                     o["i"]?.jsonPrimitive?.content,
+                    parseSteps(o["sc"] as? JsonArray),
+                    o["pb"]?.jsonPrimitive?.content?.singleOrNull(),
+                    o["pd"]?.jsonPrimitive?.intOrNull,
+                    o["pn"]?.jsonPrimitive?.content,
+                    depletesSoon = (o["ds"]?.jsonPrimitive?.intOrNull ?: 0) > 0,
+                    heroName = o["hr"]?.jsonPrimitive?.content,
+                    rarity = o["rr"]?.jsonPrimitive?.content,
+                    prodBuildingLevel = o["pbl"]?.jsonPrimitive?.intOrNull,
                 )
             }
-            return MaxData(root["maxTh"]?.jsonPrimitive?.int ?: 0, items)
+            val helpers = (root["hp"] as? JsonObject)?.entries?.associate { (id, v) ->
+                id.toInt() to parseSteps(v.jsonArray)
+            }.orEmpty()
+            val wallCaps = (root["wc"] as? JsonObject)?.entries?.associate { (lvl, v) ->
+                lvl.toInt() to v.jsonPrimitive.int
+            }.orEmpty()
+            val thSteps = parseSteps(root["th"] as? JsonArray)
+            return MaxData(
+                maxTownHall = root["maxTh"]?.jsonPrimitive?.int ?: 0,
+                items = items,
+                schemaVersion = root["schema"]?.jsonPrimitive?.intOrNull ?: 1,
+                helpers = helpers,
+                wallCaps = wallCaps,
+                townHallSteps = thSteps,
+            )
         }
     }
 }
@@ -87,6 +138,10 @@ data class RoadTotals(
     /** Builder Base resources (`resource == 4` Builder Gold, `resource == 5` Builder Elixir). */
     val builderGold: Long = 0,
     val builderElixir: Long = 0,
+    /** Helper gem upgrades remaining (`resource == 7` Gems). */
+    val gems: Long = 0,
+    /** Remaining seconds already discounted from active in-flight upgrades (never re-scaled by Gold Pass). */
+    val activeSeconds: Long = 0,
 ) {
     operator fun plus(o: RoadTotals) = RoadTotals(
         seconds + o.seconds,
@@ -99,6 +154,8 @@ data class RoadTotals(
         starryOre + o.starryOre,
         builderGold + o.builderGold,
         builderElixir + o.builderElixir,
+        gems + o.gems,
+        activeSeconds + o.activeSeconds,
     )
 
     fun add(step: MaxStep) = RoadTotals(
@@ -112,32 +169,62 @@ data class RoadTotals(
         starryOre + step.starryOre,
         builderGold + if (step.resource == 4) step.cost else 0,
         builderElixir + if (step.resource == 5) step.cost else 0,
+        gems + if (step.resource == 7) step.cost else 0,
+        activeSeconds,
     )
 
-    /** Applies a Gold Pass percentage discount to time & standard resources (never ores). */
+    /** Applies a Gold Pass percentage discount to time & standard resources (never ores or gems). */
     fun scaled(percent: Int): RoadTotals {
         val p = percent.coerceIn(0, 20)
         if (p == 0) return this
-        val f = (100 - p) / 100.0
+        return scaledFactor((100 - p) / 100.0)
+    }
+
+    /** Applies an arbitrary multiplicative factor (e.g. Gold Pass + Re-engagement boost) to future unstarted time & standard resources. */
+    fun scaledFactor(factor: Double): RoadTotals {
+        if (factor >= 0.999999) return this
+        val futureSeconds = (seconds - activeSeconds).coerceAtLeast(0L)
         return RoadTotals(
-            seconds = Math.round(seconds * f),
-            gold = Math.round(gold * f),
-            elixir = Math.round(elixir * f),
-            darkElixir = Math.round(darkElixir * f),
-            goldOrElixir = Math.round(goldOrElixir * f),
+            seconds = Math.round(futureSeconds * factor) + activeSeconds,
+            gold = Math.round(gold * factor),
+            elixir = Math.round(elixir * factor),
+            darkElixir = Math.round(darkElixir * factor),
+            goldOrElixir = Math.round(goldOrElixir * factor),
             shinyOre = shinyOre,
             glowyOre = glowyOre,
             starryOre = starryOre,
-            builderGold = Math.round(builderGold * f),
-            builderElixir = Math.round(builderElixir * f),
+            builderGold = Math.round(builderGold * factor),
+            builderElixir = Math.round(builderElixir * factor),
+            gems = gems,
+            activeSeconds = activeSeconds,
         )
     }
 }
 
-/** Everything left to max the current Town Hall, split the way the card shows it. */
+/** Helper gem upgrades remaining for one helper (e.g. Apprentice, Lab Assistant, Alchemist). */
+data class HelperRemaining(
+    val id: Int,
+    val currentLevel: Int,
+    val maxLevel: Int,
+    val gemsLeft: Long,
+)
+
+/** Clash Ninja resource-cost-weighted completion shares (cumulative TH1 -> target TH). */
+data class CostCompletion(
+    val structures: WorkShare = WorkShare(),
+    val supercharge: WorkShare = WorkShare(),
+    val crafted: WorkShare = WorkShare(),
+    val lab: WorkShare = WorkShare(),
+    val heroes: WorkShare = WorkShare(),
+    val equipment: WorkShare = WorkShare(),
+    val pets: WorkShare = WorkShare(),
+    val walls: WorkShare = WorkShare(),
+)
+
+/** Everything left to max the current (or target) Town Hall, split the way the card shows it. */
 data class RoadToMax(
     val townHall: Int,
-    /** Buildings other than defences: army, resource and helper buildings and the guardians (builders). */
+    /** Buildings other than defences: army, resource and helper buildings. */
     val buildings: RoadTotals,
     val heroes: RoadTotals,
     /** Troops, spells and siege machines (laboratory). */
@@ -165,9 +252,37 @@ data class RoadToMax(
     val equipment: RoadTotals = RoadTotals(),
     /** Home Village Guardians (`107000000+`), tracked in their own group `'g'` while included in [builderWork]. */
     val guardians: RoadTotals = RoadTotals(),
+    /** Target Town Hall used to compute this RoadToMax (equals [townHall] unless user compares against max TH). */
+    val targetTownHall: Int = townHall,
+    /** Army buildings (`buildings` sub-split). */
+    val army: RoadTotals = RoadTotals(),
+    /** Resource & helper buildings (`buildings` sub-split). */
+    val resources: RoadTotals = RoadTotals(),
+    /** Dark Elixir troops (`troops` sub-split). */
+    val darkTroops: RoadTotals = RoadTotals(),
+    /** Squad Barracks troops (`troops` sub-split). */
+    val squads: RoadTotals = RoadTotals(),
+    /** Supercharges (max-level defense temporary upgrades). */
+    val supercharge: RoadTotals = RoadTotals(),
+    /** Helpers (gem upgrades). */
+    val helpers: RoadTotals = RoadTotals(),
+    val helperBreakdown: List<HelperRemaining> = emptyList(),
+    /** Town Hall upgrades remaining when [targetTownHall] > [townHall]. */
+    val townHallUpgrade: RoadTotals = RoadTotals(),
+    /** Resource-cost-weighted completion shares matching Clash Ninja's 8 bars. */
+    val costCompletion: CostCompletion = CostCompletion(),
 ) {
-    /** Everything a builder does: buildings, defences, crafted, traps, guardians and heroes. */
-    val builderWork: RoadTotals get() = buildings + defences + crafted + traps + guardians + heroes
+    /** Standard builder work: buildings (army + resources), defences, traps, guardians, heroes, and any target TH steps. */
+    val standardBuilderWork: RoadTotals get() = buildings + defences + traps + guardians + heroes + townHallUpgrade
+
+    /** Everything a builder does: standard builder work + crafted + supercharge. */
+    val builderWork: RoadTotals get() = standardBuilderWork + crafted
+
+    /** Combined builder work including supercharge. */
+    val combinedBuilderWork: RoadTotals get() = builderWork + supercharge
+
+    /** Structures total (defences + traps + army + resources) matching Clash Ninja's Structures row. */
+    val structuresWork: RoadTotals get() = defences + traps + buildings
 
     /** Builder time when the work is shared across [builders], but never less than the longest single hero. */
     fun builderSeconds(builders: Int): Long =
@@ -208,27 +323,34 @@ data class RoadToMax(
 
     /**
      * Returns a view of totals reduced by the player's active [GoldPassReduction].
-     * Builder discount applies to buildings, defences, crafted defences, traps, guardians, heroes, and walls;
-     * Research discount applies to troops, spells, and siege machines; Pets and Equipment ores receive 0%.
+     * Builder discount applies to buildings, army, resources, defences, crafted, traps, heroes, supercharge, walls, TH;
+     * Research discount applies to troops, darkTroops, spells, siege, squads, pets, and guardians; Equipment ores and Helpers receive 0%.
      */
     fun withGoldPass(gp: GoldPassReduction): RoadToMax {
-        if (gp.builderPercent <= 0 && gp.researchPercent <= 0) return this
-        val bp = gp.builderPercent.coerceIn(0, 20)
-        val rp = gp.researchPercent.coerceIn(0, 20)
-        val longest = Math.round(longestHeroSeconds * (100 - bp) / 100.0)
+        val bf = gp.effectiveFactor(gp.builderPercent)
+        val rf = gp.effectiveFactor(gp.researchPercent)
+        if (bf >= 0.999999 && rf >= 0.999999) return this
+        val longest = Math.round(longestHeroSeconds * bf)
         return copy(
-            buildings = buildings.scaled(bp),
-            heroes = heroes.scaled(bp),
-            lab = lab.scaled(rp),
-            walls = walls.scaled(bp),
+            buildings = buildings.scaledFactor(bf),
+            army = army.scaledFactor(bf),
+            resources = resources.scaledFactor(bf),
+            heroes = heroes.scaledFactor(bf),
+            lab = lab.scaledFactor(rf),
+            walls = walls.scaledFactor(bf),
             longestHeroSeconds = longest,
-            defences = defences.scaled(bp),
-            crafted = crafted.scaled(bp),
-            traps = traps.scaled(bp),
-            guardians = guardians.scaled(bp),
-            troops = troops.scaled(rp),
-            spells = spells.scaled(rp),
-            siege = siege.scaled(rp),
+            defences = defences.scaledFactor(bf),
+            crafted = crafted.scaledFactor(bf),
+            traps = traps.scaledFactor(bf),
+            supercharge = supercharge.scaledFactor(bf),
+            townHallUpgrade = townHallUpgrade.scaledFactor(bf),
+            guardians = guardians.scaledFactor(rf),
+            troops = troops.scaledFactor(rf),
+            darkTroops = darkTroops.scaledFactor(rf),
+            spells = spells.scaledFactor(rf),
+            siege = siege.scaledFactor(rf),
+            squads = squads.scaledFactor(rf),
+            pets = pets.scaledFactor(rf),
         )
     }
 }
@@ -291,9 +413,17 @@ data class RoadWork(
     val heroTime: WorkShare = WorkShare(),
     /** The laboratory by time, for the overall figure (its cards count levels). */
     val labTime: WorkShare = WorkShare(),
+    val army: WorkShare = WorkShare(),
+    val resources: WorkShare = WorkShare(),
+    val darkTroops: WorkShare = WorkShare(),
+    val squads: WorkShare = WorkShare(),
+    val supercharge: WorkShare = WorkShare(),
 ) {
     /** Everything measured in time (all groups but walls) taken together. */
     val overall: Double? get() = (buildings + heroTime + labTime + pets + defences + crafted + traps + guardians).done
+
+    /** Clash Ninja "Structures" completion bar (defences + traps + army + resources). */
+    val structuresDone: Double? get() = (defences + traps + buildings).done
 }
 
 /** Levels owned against levels at the Town Hall limit, per group: what "done" is measured by (not owned counts as 0). */
@@ -311,18 +441,45 @@ data class RoadLevels(
     val spells: LevelShare = LevelShare(),
     val siege: LevelShare = LevelShare(),
     val equipment: LevelShare = LevelShare(),
+    val army: LevelShare = LevelShare(),
+    val resources: LevelShare = LevelShare(),
+    val darkTroops: LevelShare = LevelShare(),
+    val squads: LevelShare = LevelShare(),
+    val supercharge: LevelShare = LevelShare(),
 )
 
 /**
  * One item (all copies of it) for the lists under the cards: [group] is b buildings, d defences, w walls,
  * h heroes, l troops, x spells, m siege machines, e hero equipment, t traps, p pets, c crafted defense modules, g guardians;
+ * [subGroup] refines `b` (`a` army, `r` resources) and `l` (`k` dark troops, `s` squads);
  * [levels] are the copies' levels, best first, with copies you do not have as 0.
  */
-class RoadItem(val id: Int, val group: Char, val levels: List<Int>, val maxLevel: Int, val name: String? = null) {
+class RoadItem(
+    val id: Int,
+    val group: Char,
+    val levels: List<Int>,
+    val maxLevel: Int,
+    val name: String? = null,
+    val subGroup: Char = group,
+    val remainingSeconds: Long = 0,
+    val remainingCost: RoadTotals = RoadTotals(),
+    val superchargeLevels: List<Int> = emptyList(),
+    val superchargeMax: Int = 0,
+    val parentId: Int? = null,
+    val parentName: String? = null,
+    val activeTimers: List<Long> = emptyList(),
+    val depletesSoon: Boolean = false,
+    val heroName: String? = null,
+    val rarity: String? = null,
+    val prodBuildingLevel: Int? = null,
+) {
     val count: Int get() = levels.size
     val lowest: Int get() = levels.minOrNull() ?: 0
     val levelsLeft: Int get() = levels.sumOf { (maxLevel - it).coerceAtLeast(0) }
     val maxed: Boolean get() = levelsLeft == 0
+    val superchargeLevelsLeft: Int
+        get() = if (superchargeMax <= 0) 0
+        else (0 until count).sumOf { idx -> (superchargeMax - (superchargeLevels.getOrNull(idx) ?: 0)).coerceAtLeast(0) }
 }
 
 /** The sum of the levels you have and the sum of the levels you could have at this Town Hall. */
@@ -361,25 +518,61 @@ object RoadToMaxCalc {
             else -> 0
         }
         val adjusted = (rawCount - consumed).coerceAtLeast(0)
+        // Builder's Hut (1000015): don't force unbought gem huts beyond what the player owns when at least one is owned.
+        if (id == GameIds.BUILDERS_HUT && ownedCopies(id) > 0) {
+            return ownedCopies(id).coerceAtMost(rawCount)
+        }
         return maxOf(adjusted, ownedCopies(id).coerceAtMost(rawCount))
     }
 
     /** Null when the export has no Town Hall, no owned items, or the bundled data is empty. */
-    fun compute(data: MaxData, export: VillageExport): RoadToMax? {
-        val townHall = export.townHallLevel?.coerceIn(1, data.maxTownHall.coerceAtLeast(1)) ?: return null
+    fun compute(
+        data: MaxData,
+        export: VillageExport,
+        targetTownHall: Int? = null,
+        now: Long? = null,
+        subtractActiveTimers: Boolean = false,
+    ): RoadToMax? {
+        val currentTh = export.townHallLevel?.coerceIn(1, data.maxTownHall.coerceAtLeast(1)) ?: return null
+        val townHall = (targetTownHall ?: currentTh).coerceIn(currentTh, data.maxTownHall.coerceAtLeast(1))
         if (data.items.isEmpty() || export.ownedLevels.isEmpty()) return null
-        var buildings = RoadTotals(); var heroes = RoadTotals(); var lab = RoadTotals(); var pets = RoadTotals(); var walls = RoadTotals()
+        var buildings = RoadTotals(); var army = RoadTotals(); var resources = RoadTotals()
+        var heroes = RoadTotals(); var lab = RoadTotals(); var pets = RoadTotals(); var walls = RoadTotals()
         var defences = RoadTotals(); var lDefences = LevelShare(); var crafted = RoadTotals(); var lCrafted = LevelShare()
         val rows = mutableListOf<RoadItem>()
-        var lBuildings = LevelShare(); var lHeroes = LevelShare(); var lLab = LevelShare(); var lPets = LevelShare(); var lWalls = LevelShare()
+        var lBuildings = LevelShare(); var lArmy = LevelShare(); var lResources = LevelShare()
+        var lHeroes = LevelShare(); var lLab = LevelShare(); var lPets = LevelShare(); var lWalls = LevelShare()
         var longestHero = 0L
-        var wB = WorkShare(); var wH = WorkShare(); var wL = WorkShare(); var wP = WorkShare(); var wW = WorkShare()
+        var wB = WorkShare(); var wArmy = WorkShare(); var wResources = WorkShare()
+        var wH = WorkShare(); var wL = WorkShare(); var wP = WorkShare(); var wW = WorkShare()
         var wD = WorkShare(); var wC = WorkShare(); var wT = WorkShare(); var wHT = WorkShare()
         var traps = RoadTotals(); var lTraps = LevelShare()
-        var troops = RoadTotals(); var spells = RoadTotals(); var siege = RoadTotals(); var equipment = RoadTotals()
+        var troops = RoadTotals(); var darkTroops = RoadTotals(); var spells = RoadTotals(); var siege = RoadTotals(); var squads = RoadTotals()
+        var equipment = RoadTotals()
         var guardians = RoadTotals(); var lGuardians = LevelShare(); var wG = WorkShare()
-        var lTroops = LevelShare(); var lSpells = LevelShare(); var lSiege = LevelShare(); var lEquip = LevelShare()
-        var wLT = WorkShare(); var wTroops = WorkShare(); var wSpells = WorkShare(); var wSiege = WorkShare(); var wEquip = WorkShare()
+        var lTroops = LevelShare(); var lDarkTroops = LevelShare(); var lSpells = LevelShare(); var lSiege = LevelShare(); var lSquads = LevelShare()
+        var lEquip = LevelShare()
+        var wLT = WorkShare(); var wTroops = WorkShare(); var wDarkTroops = WorkShare(); var wSpells = WorkShare(); var wSiege = WorkShare(); var wSquads = WorkShare()
+        var wEquip = WorkShare()
+        var supercharge = RoadTotals(); var lSupercharge = LevelShare(); var wSupercharge = WorkShare()
+        var cStructures = WorkShare(); var cSupercharge = WorkShare(); var cCrafted = WorkShare()
+        var cLab = WorkShare(); var cHeroes = WorkShare(); var cEquipment = WorkShare()
+        var cPets = WorkShare(); var cWalls = WorkShare()
+
+        val activeByKey = HashMap<Pair<Int, Int>, ArrayDeque<Long>>()
+        val activeScById = HashMap<Int, ArrayDeque<Long>>()
+        if (subtractActiveTimers && now != null) {
+            val elapsed = (now - export.timestamp).coerceAtLeast(0L)
+            for (job in export.jobs) {
+                val rem = (job.remainingAtT0 - elapsed).coerceAtLeast(0L)
+                if (job.isSupercharge) {
+                    activeScById.getOrPut(job.dataId) { ArrayDeque() }.addLast(rem)
+                } else {
+                    activeByKey.getOrPut(job.dataId to job.currentLevel) { ArrayDeque() }.addLast(rem)
+                }
+            }
+        }
+
         for ((id, item) in data.items) {
             if (item.kind !in "bhlpwe") continue // Builder Base items (capital letters) are handled in computeBuilderBase
             val maxLevel = item.steps.indexOfLast { it.townHall <= townHall } + 1
@@ -403,31 +596,144 @@ object RoadToMaxCalc {
             val ownedSum = owned.sumOf { it.coerceAtMost(maxLevel).toLong() } // levels above this Town Hall's cap are not counted
             val shown = owned.toList() + List((count - owned.size).coerceAtLeast(0)) { 0 }
             while (owned.size < count) owned += missingLevel
+
             var total = RoadTotals()
-            for (level in owned) {
-                var chain = 0L
-                for (i in level until maxLevel) {
-                    total = total.add(item.steps[i])
-                    chain += item.steps[i].seconds
+            if (item.kind == 'w') {
+                // Respect staged wall level caps (e.g. TH19 allows max 150 walls at level 20).
+                val countsByLvl = IntArray(maxLevel + 1)
+                for (lvl in owned) countsByLvl[lvl.coerceIn(0, maxLevel)]++
+                for (targetLvl in 1..maxLevel) {
+                    val step = item.steps[targetLvl - 1]
+                    val cap = data.wallCaps[targetLvl] ?: count
+                    val alreadyAtOrAbove = (targetLvl..maxLevel).sumOf { countsByLvl[it] }
+                    val canUpgrade = (cap - alreadyAtOrAbove).coerceAtLeast(0)
+                    val below = (0 until targetLvl).sumOf { countsByLvl[it] }.coerceAtMost(canUpgrade)
+                    if (below > 0) {
+                        repeat(below) { total = total.add(step) }
+                    }
                 }
-                if (item.kind == 'h') longestHero = maxOf(longestHero, chain)
+            } else {
+                for (level in owned) {
+                    var chain = 0L
+                    val start = level.coerceAtLeast(missingLevel)
+                    val matchedActiveRem = activeByKey[id to start]?.removeFirstOrNull()
+                    for (i in start until maxLevel) {
+                        val st = item.steps[i]
+                        if (i == start && matchedActiveRem != null) {
+                            total = total.copy(
+                                seconds = total.seconds + matchedActiveRem,
+                                activeSeconds = total.activeSeconds + matchedActiveRem,
+                            )
+                            chain += matchedActiveRem
+                        } else {
+                            total = total.add(st)
+                            chain += st.seconds
+                        }
+                    }
+                    if (item.kind == 'h') longestHero = maxOf(longestHero, chain)
+                }
             }
+
+            // Supercharges on home buildings at max level.
+            val scSteps = item.superchargeSteps.filter { it.townHall <= townHall }
+            val scMax = scSteps.size
+            val scOwnedRaw = (export.superchargeLevels[id] ?: emptyList()).sortedDescending().take(count)
+            val scOwned = scOwnedRaw + List((count - scOwnedRaw.size).coerceAtLeast(0)) { 0 }
+            var scFullCost = 0L
+            var scLeftCostVal = 0L
+            if (scMax > 0) {
+                var scLeftCost = RoadTotals()
+                var scFull = 0L
+                var scLeft = 0L
+                for (st in scSteps) {
+                    scFull += st.seconds
+                    scFullCost += if (st.resource == 2) st.cost * 100L else st.cost
+                }
+                scFull *= count
+                scFullCost *= count
+                val scActivePool = activeScById[id]
+                for (scLvl in scOwned) {
+                    val scStart = scLvl.coerceIn(0, scMax)
+                    val matchedScRem = if (scStart < scMax) {
+                        scActivePool?.removeFirstOrNull() ?: activeByKey[id to maxLevel]?.removeFirstOrNull()
+                    } else null
+                    for (i in scStart until scMax) {
+                        val st = scSteps[i]
+                        if (i == scStart && matchedScRem != null) {
+                            scLeftCost = scLeftCost.copy(
+                                seconds = scLeftCost.seconds + matchedScRem,
+                                activeSeconds = scLeftCost.activeSeconds + matchedScRem,
+                            )
+                            scLeft += matchedScRem
+                        } else {
+                            scLeftCost = scLeftCost.add(st)
+                            scLeft += st.seconds
+                        }
+                        scLeftCostVal += if (st.resource == 2) st.cost * 100L else st.cost
+                    }
+                }
+                supercharge += scLeftCost
+                lSupercharge += LevelShare(scOwned.sumOf { it.coerceAtMost(scMax).toLong() }, count.toLong() * scMax)
+                wSupercharge += WorkShare(scFull, scLeft.coerceAtMost(scFull))
+                cSupercharge += WorkShare(scFullCost, scLeftCostVal.coerceAtMost(scFullCost))
+            }
+
+            // Cumulative resource-cost completion (matching Clash Ninja's Completion % bars).
+            fun costWeight(st: MaxStep): Long = when {
+                item.kind == 'e' -> st.cost + st.glowyOre * 10L + st.starryOre * 100L
+                st.resource == 2 -> st.cost * 100L
+                else -> st.cost
+            }
+            val costShare = if (item.kind == 'w') {
+                var wFull = 0L
+                var wLeft = 0L
+                val countsByLvl = IntArray(maxLevel + 1)
+                for (lvl in owned) countsByLvl[lvl.coerceIn(0, maxLevel)]++
+                for (targetLvl in 1..maxLevel) {
+                    val step = item.steps[targetLvl - 1]
+                    val cap = data.wallCaps[targetLvl] ?: count
+                    wFull += step.cost * cap
+                    val alreadyAtOrAbove = (targetLvl..maxLevel).sumOf { countsByLvl[it] }
+                    val canUpgrade = (cap - alreadyAtOrAbove).coerceAtLeast(0)
+                    val below = (0 until targetLvl).sumOf { countsByLvl[it] }.coerceAtMost(canUpgrade)
+                    wLeft += step.cost * below
+                }
+                WorkShare(wFull, wLeft.coerceAtMost(wFull))
+            } else {
+                var cFull = 0L
+                for (i in missingLevel until maxLevel) cFull += costWeight(item.steps[i])
+                cFull *= count
+                var cLeft = 0L
+                for (lvl in owned) {
+                    for (i in lvl.coerceAtLeast(missingLevel) until maxLevel) {
+                        cLeft += costWeight(item.steps[i])
+                    }
+                }
+                WorkShare(cFull, cLeft.coerceAtMost(cFull))
+            }
+
             val share = LevelShare(ownedSum, owned.size.toLong() * maxLevel)
             // Work for the time share: every step of every copy, and what is left of it. Walls have no timer, so they count resources.
             fun weight(st: MaxStep) = if (item.kind == 'w' || item.kind == 'e') st.cost else st.seconds
             fun levelWeight(st: MaxStep) = if (item.kind == 'h' || item.kind == 'l' || item.kind == 'e') 1L else weight(st)
-            var full = 0L; var fullLv = 0L
-            for (i in missingLevel until maxLevel) {
-                full += weight(item.steps[i])
-                fullLv += levelWeight(item.steps[i])
-            }
-            full *= count; fullLv *= count
-            var left = 0L; var leftLv = 0L
-            for (level in owned) {
-                for (i in level until maxLevel) {
-                    left += weight(item.steps[i])
-                    leftLv += levelWeight(item.steps[i])
+            val (full, fullLv, left, leftLv) = if (item.kind == 'w') {
+                // Respect wall caps in work share so walls % matches costCompletion.walls.
+                arrayOf(costShare.total, costShare.total, costShare.left, costShare.left)
+            } else {
+                var f = 0L; var fLv = 0L
+                for (i in missingLevel until maxLevel) {
+                    f += weight(item.steps[i])
+                    fLv += levelWeight(item.steps[i])
                 }
+                f *= count; fLv *= count
+                var l = 0L; var lLv = 0L
+                for (level in owned) {
+                    for (i in level.coerceAtLeast(0) until maxLevel) {
+                        l += weight(item.steps[i])
+                        lLv += levelWeight(item.steps[i])
+                    }
+                }
+                arrayOf(f, fLv, l, lLv)
             }
             // Heroes, troops, spells, siege machines and equipment show the levels done (an item you do not have counts as level 0), as ClashKing does.
             val work = if (item.kind == 'h' || item.kind == 'l' || item.kind == 'e') {
@@ -443,41 +749,128 @@ object RoadToMaxCalc {
             else if (item.kind == 'l' && id >= 26_000_000) 'x' // spells
             else if (item.kind == 'l' && id in SIEGE_MACHINES) 'm'
             else item.kind
-            rows += RoadItem(id, group, shown, maxLevel, item.name)
+            val subGroup = when {
+                group == 'b' && item.category == 'a' -> 'a'
+                group == 'b' -> 'r'
+                group == 'l' && item.prodBuilding == 'd' -> 'k'
+                group == 'l' && item.prodBuilding == 's' -> 's'
+                else -> group
+            }
+            rows += RoadItem(
+                id = id,
+                group = group,
+                levels = shown,
+                maxLevel = maxLevel,
+                name = item.name,
+                subGroup = subGroup,
+                remainingSeconds = total.seconds,
+                remainingCost = total,
+                superchargeLevels = scOwned,
+                superchargeMax = scMax,
+                parentId = item.parentId,
+                parentName = item.parentName,
+                activeTimers = if (subtractActiveTimers && now != null) {
+                    val el = (now - export.timestamp).coerceAtLeast(0L)
+                    export.jobs.filter { it.dataId == id }.map { (it.remainingAtT0 - el).coerceAtLeast(0L) }
+                } else emptyList(),
+                depletesSoon = item.depletesSoon,
+                heroName = item.heroName,
+                rarity = item.rarity,
+                prodBuildingLevel = item.prodBuildingLevel,
+            )
             when (group) {
-                'c' -> { crafted += total; lCrafted += share; wC += work }
-                'd' -> { defences += total; lDefences += share; wD += work }
-                'b' -> { buildings += total; lBuildings += share; wB += work }
+                'c' -> { crafted += total; lCrafted += share; wC += work; cCrafted += costShare }
+                'd' -> { defences += total; lDefences += share; wD += work; cStructures += costShare }
+                'b' -> {
+                    buildings += total; lBuildings += share; wB += work; cStructures += costShare
+                    if (subGroup == 'a') { army += total; lArmy += share; wArmy += work }
+                    else { resources += total; lResources += share; wResources += work }
+                }
                 'g' -> { guardians += total; lGuardians += share; wG += work }
-                'h' -> { heroes += total; lHeroes += share; wH += work; wHT += timeWork }
-                't' -> { traps += total; lTraps += share; wT += work }
-                'l' -> { lab += total; lLab += share; wL += work; wLT += timeWork; troops += total; lTroops += share; wTroops += work }
-                'x' -> { lab += total; lLab += share; wL += work; wLT += timeWork; spells += total; lSpells += share; wSpells += work }
-                'm' -> { lab += total; lLab += share; wL += work; wLT += timeWork; siege += total; lSiege += share; wSiege += work }
-                'e' -> { equipment += total; lEquip += share; wEquip += work }
-                'p' -> { pets += total; lPets += share; wP += work }
-                'w' -> { walls += total; lWalls += share; wW += work }
+                'h' -> { heroes += total; lHeroes += share; wH += work; wHT += timeWork; cHeroes += costShare }
+                't' -> { traps += total; lTraps += share; wT += work; cStructures += costShare }
+                'l' -> {
+                    lab += total; lLab += share; wL += work; wLT += timeWork; cLab += costShare
+                    when (subGroup) {
+                        'k' -> { darkTroops += total; lDarkTroops += share; wDarkTroops += work }
+                        's' -> { squads += total; lSquads += share; wSquads += work }
+                        else -> { troops += total; lTroops += share; wTroops += work }
+                    }
+                }
+                'x' -> { lab += total; lLab += share; wL += work; wLT += timeWork; spells += total; lSpells += share; wSpells += work; cLab += costShare }
+                'm' -> { lab += total; lLab += share; wL += work; wLT += timeWork; siege += total; lSiege += share; wSiege += work; cLab += costShare }
+                'e' -> { equipment += total; lEquip += share; wEquip += work; cEquipment += costShare }
+                'p' -> { pets += total; lPets += share; wP += work; cPets += costShare }
+                'w' -> { walls += total; lWalls += share; wW += work; cWalls += costShare }
             }
         }
+
+        // Helpers (Gem upgrades remaining up to target Town Hall).
+        var helpersTotals = RoadTotals()
+        val helperList = ArrayList<HelperRemaining>()
+        for ((hId, hSteps) in data.helpers) {
+            val hMax = hSteps.indexOfLast { it.townHall <= townHall } + 1
+            if (hMax <= 0) continue
+            val hLvl = export.helper(hId)?.level?.coerceIn(0, hMax) ?: 0
+            var hTotals = RoadTotals()
+            for (i in hLvl until hMax) hTotals = hTotals.add(hSteps[i])
+            helpersTotals += hTotals
+            helperList += HelperRemaining(hId, hLvl, hMax, hTotals.gems)
+        }
+
+        // Town Hall upgrades when comparing against a higher target Town Hall.
+        var thTotals = RoadTotals()
+        if (townHall > currentTh && data.townHallSteps.isNotEmpty()) {
+            val thMax = townHall.coerceAtMost(data.townHallSteps.size)
+            for (i in currentTh until thMax) {
+                thTotals = thTotals.add(data.townHallSteps[i])
+            }
+        }
+
         return RoadToMax(
-            townHall = townHall,
+            townHall = currentTh,
             buildings = buildings,
             heroes = heroes,
             lab = lab,
             pets = pets,
             walls = walls,
-            levels = RoadLevels(lBuildings, lHeroes, lLab, lPets, lWalls, lDefences, lCrafted, lTraps, lGuardians, lTroops, lSpells, lSiege, lEquip),
+            levels = RoadLevels(
+                lBuildings, lHeroes, lLab, lPets, lWalls, lDefences, lCrafted, lTraps, lGuardians,
+                lTroops, lSpells, lSiege, lEquip, lArmy, lResources, lDarkTroops, lSquads, lSupercharge,
+            ),
             longestHeroSeconds = longestHero,
             defences = defences,
             crafted = crafted,
             traps = traps,
             items = rows,
-            work = RoadWork(wB, wH, wL, wP, wW, wD, wC, wT, wG, wTroops, wSpells, wSiege, wEquip, wHT, wLT),
+            work = RoadWork(
+                wB, wH, wL, wP, wW, wD, wC, wT, wG, wTroops, wSpells, wSiege, wEquip, wHT, wLT,
+                wArmy, wResources, wDarkTroops, wSquads, wSupercharge,
+            ),
             troops = troops,
             spells = spells,
             siege = siege,
             equipment = equipment,
             guardians = guardians,
+            targetTownHall = townHall,
+            army = army,
+            resources = resources,
+            darkTroops = darkTroops,
+            squads = squads,
+            supercharge = supercharge,
+            helpers = helpersTotals,
+            helperBreakdown = helperList,
+            townHallUpgrade = thTotals,
+            costCompletion = CostCompletion(
+                structures = cStructures,
+                supercharge = cSupercharge,
+                crafted = cCrafted,
+                lab = cLab,
+                heroes = cHeroes,
+                equipment = cEquipment,
+                pets = cPets,
+                walls = cWalls,
+            ),
         )
     }
 
@@ -510,7 +903,7 @@ object RoadToMaxCalc {
             var total = RoadTotals()
             for (level in owned) {
                 var chain = 0L
-                for (i in level until maxLevel) {
+                for (i in level.coerceAtLeast(0) until maxLevel) {
                     total = total.add(item.steps[i])
                     chain += item.steps[i].seconds
                 }
@@ -520,7 +913,7 @@ object RoadToMaxCalc {
             var full = 0L; var left = 0L
             for (i in missingLevel until maxLevel) full += item.steps[i].seconds
             full *= count
-            for (level in owned) for (i in level until maxLevel) left += item.steps[i].seconds
+            for (level in owned) for (i in level.coerceAtLeast(0) until maxLevel) left += item.steps[i].seconds
             val timeWork = WorkShare(full, left.coerceAtMost(full))
             val levelWork = WorkShare(share.max, (share.max - share.have).coerceAtLeast(0L))
             val group = when {

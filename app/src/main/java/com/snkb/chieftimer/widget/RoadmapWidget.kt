@@ -461,13 +461,20 @@ object RoadmapWidgetUpdater {
                 Locale.getDefault(),
             )
             if (!force && lastDrawn[id] == signature) continue
-            val rv = render(app, renderer, data, id)
-            runCatching {
+            val rv = render(app, renderer, data, id, embedItems = true)
+            try {
                 manager.updateAppWidget(id, rv)
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                     manager.notifyAppWidgetViewDataChanged(id, R.id.list)
                 }
-            }.onSuccess { lastDrawn[id] = signature }
+                lastDrawn[id] = signature
+            } catch (_: RuntimeException) {
+                runCatching {
+                    manager.updateAppWidget(id, render(app, renderer, data, id, embedItems = false))
+                    manager.notifyAppWidgetViewDataChanged(id, R.id.list)
+                    lastDrawn[id] = signature
+                }
+            }
         }
         return ids.size
     }
@@ -477,6 +484,7 @@ object RoadmapWidgetUpdater {
         renderer: WidgetRenderer,
         data: WidgetData,
         appWidgetId: Int,
+        embedItems: Boolean = true,
     ): RemoteViews {
         val ctx = LanguageManager.wrap(context)
         val t = renderer.palette(data.theme)
@@ -583,7 +591,7 @@ object RoadmapWidgetUpdater {
             rv.setOnClickPendingIntent(R.id.who_img, swPi)
         }
 
-        attachList(context, rv, appWidgetId, data.rows, data.theme, openRoadmap)
+        attachList(context, rv, appWidgetId, data.rows, data.theme, openRoadmap, embedItems)
         return rv
     }
 
@@ -594,8 +602,9 @@ object RoadmapWidgetUpdater {
         rows: List<RoadmapListItem>,
         theme: String,
         openTemplate: PendingIntent,
+        embedItems: Boolean = true,
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (embedItems && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val items = runCatching {
                 val factory = RoadmapListService.Factory(context, appWidgetId, RoadmapListService.Preset(rows, theme))
                 factory.onCreate()

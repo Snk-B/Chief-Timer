@@ -148,7 +148,7 @@ internal fun EventsPage(now: Long) {
             var alertsOpen by rememberSaveable { mutableStateOf(false) }
             var masterOn by remember { mutableStateOf(EventAlerts.enabled(context)) }
             val activeCount = if (masterOn) EventAlerts.EVENT_IDS.count { EventAlerts.eventOn(context, it) } else 0
-            TavernStoneCard(contentPadding = PaddingValues(0.dp), modifier = Modifier.wiggleOnTap()) {
+            TavernStoneCard(contentPadding = PaddingValues(0.dp)) {
                 Column(
                     Modifier
                         .fillMaxWidth()

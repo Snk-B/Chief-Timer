@@ -2,6 +2,8 @@
 
 package com.snkb.chieftimer.ui
 
+import com.snkb.chieftimer.update.readBounded
+
 import com.snkb.chieftimer.R
 import com.snkb.chieftimer.core.formatTimestamp
 import android.appwidget.AppWidgetManager
@@ -117,8 +119,9 @@ fun SupportScreen(state: AppState, buildModel: (Long) -> WidgetModel, log: SyncL
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("openInputStream failed")
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBounded(15 * 1024 * 1024) }
+                        ?: error("openInputStream failed or file too large")
+                    val json = bytes.toString(Charsets.UTF_8)
                     val bundle = BackupBundle.decode(json) ?: error("invalid backup")
                     val count = StateRepository(context.applicationContext).importBackup(bundle)
                     SyncRunner.refreshWidgets(context.applicationContext, "backup")

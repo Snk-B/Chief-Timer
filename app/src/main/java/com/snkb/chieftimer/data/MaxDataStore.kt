@@ -8,6 +8,8 @@ import com.snkb.chieftimer.core.MaxData
 import com.snkb.chieftimer.core.NameMap
 import com.snkb.chieftimer.core.UpgradeTimes
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * The game data behind Road to max and Bedtime: the bundled `assets/max_data.json`, or a newer copy downloaded in
@@ -43,15 +45,18 @@ object MaxDataStore {
         cached ?: run {
             val own = bundled(context)
             val extra = downloaded(context)
-            // A downloaded copy is used only when it knows at least as many Town Halls as the bundled one.
-            val useDownload = extra != null && extra.maxTownHall >= own.maxTownHall
+            // A downloaded copy is used only when it knows at least as many Town Halls and matches schema version.
+            val useDownload = extra != null && extra.schemaVersion >= own.schemaVersion && extra.maxTownHall >= own.maxTownHall
+            if (extra != null && extra.schemaVersion < own.schemaVersion) {
+                downloadedFile(context).delete()
+            }
             fromDownload = useDownload
             (if (useDownload) extra!! else own).also {
-                cached = it
                 NameMap.extra = it.items.mapNotNull { (id, item) -> item.name?.let { n -> id to n } }.toMap()
                 UpgradeTimes.extra = it.items.mapValues { (_, item) ->
                     item.steps.mapIndexed { idx, step -> (idx + 1) to step.seconds }.toMap()
                 }
+                cached = it
             }
         }
     }
@@ -74,7 +79,11 @@ object MaxDataStore {
         val tmp = File(target.parentFile, target.name + ".tmp")
         return runCatching {
             tmp.writeText(text)
-            if (!tmp.renameTo(target)) { target.delete(); check(tmp.renameTo(target)) }
+            runCatching {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            }.onFailure {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
             reset()
             get(context)
             true
@@ -88,13 +97,21 @@ object MaxDataStore {
         get(context)
     }
 
+    private fun bumpVersion() {
+        synchronized(this) {
+            runCatching {
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { version++ }
+            }.onFailure { version++ }
+        }
+    }
+
     /** Tells open screens to redraw (for example after icons were downloaded). */
     fun touch() {
-        version++
+        bumpVersion()
     }
 
     private fun reset() {
         synchronized(this) { cached = null }
-        version++
+        bumpVersion()
     }
 }

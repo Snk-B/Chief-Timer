@@ -63,7 +63,7 @@ internal fun VillageVaultCard(
 
     TavernStoneCard(
         contentPadding = PaddingValues(0.dp),
-        modifier = modifier.wiggleOnTap(),
+        modifier = modifier,
     ) {
         Column(
             modifier = Modifier

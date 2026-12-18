@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.wrapContentSize
@@ -28,9 +29,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -86,6 +94,9 @@ internal fun rememberPowerSaveMode(): Boolean {
     return powerSave
 }
 
+/** Shared reduced-motion flag provided at root so child composables don't register per-instance ContentObservers. */
+internal val LocalReducedMotion = staticCompositionLocalOf { false }
+
 /** Room the floating/hiding 3D bottom bar takes at the bottom of a page; 0 where the side rail is shown (wide screens). */
 internal val LocalBarInset = compositionLocalOf { 0.dp }
 
@@ -100,6 +111,56 @@ internal fun listPadding(base: Dp = 14.dp): PaddingValues = PaddingValues(
     end = base,
     bottom = base + LocalBarInset.current,
 )
+
+/** Smoothly fades horizontal scroll edges into any background when more content can be scrolled. */
+internal fun Modifier.horizontalFadingEdge(
+    scrollState: ScrollState,
+    edgeWidth: Dp = 28.dp,
+): Modifier = this
+    .graphicsLayer {
+        compositingStrategy = if (scrollState.canScrollBackward || scrollState.canScrollForward) {
+            CompositingStrategy.Offscreen
+        } else {
+            CompositingStrategy.Auto
+        }
+    }
+    .drawWithCache {
+        val px = edgeWidth.toPx().coerceAtMost(size.width / 2f)
+        val leftBrush = if (px > 0f) {
+            Brush.horizontalGradient(
+                colors = listOf(Color.Transparent, Color.Black),
+                startX = 0f,
+                endX = px,
+            )
+        } else null
+        val rightBrush = if (px > 0f) {
+            Brush.horizontalGradient(
+                colors = listOf(Color.Black, Color.Transparent),
+                startX = size.width - px,
+                endX = size.width,
+            )
+        } else null
+        onDrawWithContent {
+            drawContent()
+            if (px <= 0f) return@onDrawWithContent
+            if (scrollState.canScrollBackward && leftBrush != null) {
+                drawRect(
+                    brush = leftBrush,
+                    topLeft = Offset.Zero,
+                    size = Size(px, size.height),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+            if (scrollState.canScrollForward && rightBrush != null) {
+                drawRect(
+                    brush = rightBrush,
+                    topLeft = Offset(size.width - px, 0f),
+                    size = Size(px, size.height),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }
+    }
 
 /**
  * A subtle scale while a page is moving: 0.96 when a page is a whole page away, 1.0 when it is in place, so the page

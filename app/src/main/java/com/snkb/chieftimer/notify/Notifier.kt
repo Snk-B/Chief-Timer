@@ -466,12 +466,19 @@ object Notifier {
 
         val timeoutMs = (leftSec * 1000L + 2_000L).coerceAtLeast(1_500L)
 
+        val useNativeChrono = Build.VERSION.SDK_INT < 36
         val builder = Notification.Builder(context, CHANNEL_LIVE)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setContentTitle(cardTitle)
             .setContentText(cardSubtitle)
-            .setShowWhen(false)
-            .setUsesChronometer(false)
+            .setShowWhen(useNativeChrono)
+            .setUsesChronometer(useNativeChrono)
+            .apply {
+                if (useNativeChrono) {
+                    setChronometerCountDown(true)
+                    setWhen(item.finishAt * 1000L)
+                }
+            }
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setAutoCancel(false)
@@ -657,7 +664,7 @@ object Notifier {
         return try { NotificationManagerCompat.from(context).notify(id, builder.build()); true } catch (_: SecurityException) { false }
     }
 
-    private val stickers = HashMap<String, android.graphics.Bitmap>()
+    private val stickers = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
 
     private fun noticeArtwork(
         context: Context,

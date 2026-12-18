@@ -109,7 +109,7 @@ fun OnlineScreen(
     val goldPass = remember(cache) { ClanViews.goldPass(cache) }
     var warReminderOn by remember(storeVersion) { mutableStateOf(OnlinePrefsStore.warReminderEnabled(context)) }
 
-    var apiKeyInput by rememberSaveable(savedKey) { mutableStateOf(savedKey) }
+    var apiKeyInput by remember(savedKey) { mutableStateOf(savedKey) }
     var busy by remember { mutableStateOf(false) }
     var guideExpanded by rememberSaveable { mutableStateOf(!hasKey) }
 

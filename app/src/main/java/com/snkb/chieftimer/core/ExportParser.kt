@@ -149,6 +149,7 @@ object ExportParser {
                 starLabLevel = starLab?.int("lvl"),
                 labLevel = homeLab?.int("lvl"),
                 buildingVariants = buildingVariants,
+                superchargeLevels = superchargeLevels(root),
             )
         )
         if (trimmed.length <= 250_000) {
@@ -205,14 +206,14 @@ object ExportParser {
             for (e in root.array(section).objects()) {
                 val id = e.int("data") ?: continue
                 if (e.long("timer") == null) continue
-                out.getOrPut(id) { mutableListOf() } += e.int("lvl") ?: 0
+                out.getOrPut(id) { mutableListOf() } += (e.int("lvl") ?: 0).coerceAtLeast(0)
             }
         }
         for (station in root.array("buildings").objects()) {
             for (type in station.array("types").objects()) {
                 for (m in type.array("modules").objects()) {
                     val id = m.int("data") ?: continue
-                    if (m.long("timer") != null) out.getOrPut(id) { mutableListOf() } += m.int("lvl") ?: 0
+                    if (m.long("timer") != null) out.getOrPut(id) { mutableListOf() } += (m.int("lvl") ?: 0).coerceAtLeast(0)
                 }
             }
         }
@@ -228,7 +229,7 @@ object ExportParser {
         )) {
             for (e in root.array(section).objects()) {
                 val id = e.int("data") ?: continue
-                val level = (e.int("lvl") ?: 0) + if (e.long("timer") != null) 1 else 0
+                val level = (e.int("lvl") ?: 0).coerceAtLeast(0) + if (e.long("timer") != null) 1 else 0
                 val copies = (e.int("cnt") ?: 1).coerceIn(1, 1000)
                 val list = owned.getOrPut(id) { mutableListOf() }
                 repeat(copies) { list += level }
@@ -239,11 +240,24 @@ object ExportParser {
             for (type in station.array("types").objects()) {
                 for (m in type.array("modules").objects()) {
                     val id = m.int("data") ?: continue
-                    owned.getOrPut(id) { mutableListOf() } += (m.int("lvl") ?: 0) + if (m.long("timer") != null) 1 else 0
+                    owned.getOrPut(id) { mutableListOf() } += (m.int("lvl") ?: 0).coerceAtLeast(0) + if (m.long("timer") != null) 1 else 0
                 }
             }
         }
         return owned
+    }
+
+    /** Supercharge levels per home building id (`supercharge` integer on owned copies). */
+    private fun superchargeLevels(root: JsonObject): Map<Int, List<Int>> {
+        val out = HashMap<Int, MutableList<Int>>()
+        for (e in root.array("buildings").objects()) {
+            val id = e.int("data") ?: continue
+            val sc = e.int("supercharge") ?: continue
+            val copies = (e.int("cnt") ?: 1).coerceIn(1, 1000)
+            val list = out.getOrPut(id) { mutableListOf() }
+            repeat(copies) { list += sc }
+        }
+        return out
     }
 
     private fun assignOccurrences(jobs: List<Job>): List<Job> {
@@ -269,7 +283,7 @@ object ExportParser {
             category = category,
             source = source,
             dataId = id,
-            currentLevel = int("lvl") ?: 0,
+            currentLevel = (int("lvl") ?: 0).coerceAtLeast(0),
             remainingAtT0 = timer.coerceAtLeast(0),
             helperLinked = flag("helper_recurrent"),
             parentDataId = parentDataId,

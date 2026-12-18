@@ -45,4 +45,10 @@ object RoadmapPrefs {
         editor.apply()
         version++
     }
+
+    fun clear(context: Context, tag: String) {
+        if (tag.isBlank()) return
+        p(context).edit().remove(styleKey(tag)).remove(heroKey(tag)).apply()
+        version++
+    }
 }

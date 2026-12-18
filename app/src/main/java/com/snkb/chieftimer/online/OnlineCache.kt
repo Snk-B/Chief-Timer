@@ -130,12 +130,72 @@ object OnlinePrefsStore {
     @Volatile
     private var cachedApiKey: String? = null
 
+    private const val KEYSTORE_ALIAS = "chief_timer_api_key_v1"
+    private const val ENC_PREFIX = "enc_v1:"
+    private val CONTROL_CHARS = Regex("""[\r\n\u0000-\u001F\u007F]""")
+
     private fun secretPrefs(c: Context) = c.applicationContext.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE)
     private fun dataPrefs(c: Context) = c.applicationContext.getSharedPreferences(DATA_PREFS, Context.MODE_PRIVATE)
 
+    private fun getOrCreateKey(): javax.crypto.SecretKey? = runCatching {
+        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(KEYSTORE_ALIAS, null) as? javax.crypto.SecretKey) ?: run {
+            val gen = javax.crypto.KeyGenerator.getInstance(android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+                KEYSTORE_ALIAS,
+                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+            gen.init(spec)
+            gen.generateKey()
+        }
+    }.getOrNull()
+
+    private fun encrypt(plain: String): String {
+        val key = getOrCreateKey() ?: return plain
+        return runCatching {
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+            val iv = cipher.iv
+            val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+            val combined = ByteArray(1 + iv.size + ct.size)
+            combined[0] = iv.size.toByte()
+            System.arraycopy(iv, 0, combined, 1, iv.size)
+            System.arraycopy(ct, 0, combined, 1 + iv.size, ct.size)
+            ENC_PREFIX + android.util.Base64.encodeToString(combined, android.util.Base64.NO_WRAP)
+        }.getOrElse { plain }
+    }
+
+    private fun decrypt(stored: String): String? {
+        if (!stored.startsWith(ENC_PREFIX)) return stored
+        val key = getOrCreateKey() ?: return null
+        return runCatching {
+            val combined = android.util.Base64.decode(stored.removePrefix(ENC_PREFIX), android.util.Base64.NO_WRAP)
+            if (combined.size < 2) return null
+            val ivLen = combined[0].toInt() and 0xFF
+            if (combined.size < 1 + ivLen + 16) return null
+            val iv = combined.copyOfRange(1, 1 + ivLen)
+            val ct = combined.copyOfRange(1 + ivLen, combined.size)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ct), Charsets.UTF_8)
+        }.getOrNull()
+    }
+
     fun apiKey(c: Context): String? {
         if (!apiKeyLoaded) {
-            cachedApiKey = secretPrefs(c).getString(KEY_API, null)?.trim()?.takeIf { it.isNotEmpty() }
+            val raw = secretPrefs(c).getString(KEY_API, null)
+            val decoded = raw?.let(::decrypt)?.replace(CONTROL_CHARS, "")?.trim()?.takeIf { it.isNotEmpty() }
+            if (raw != null && !raw.startsWith(ENC_PREFIX) && decoded != null) {
+                val enc = encrypt(decoded)
+                if (enc.startsWith(ENC_PREFIX)) {
+                    secretPrefs(c).edit().putString(KEY_API, enc).apply()
+                }
+            }
+            cachedApiKey = decoded
             apiKeyLoaded = true
         }
         return cachedApiKey
@@ -144,11 +204,11 @@ object OnlinePrefsStore {
     fun hasApiKey(c: Context): Boolean = apiKey(c) != null
 
     fun setApiKey(c: Context, key: String?) {
-        val trimmed = key?.trim()?.takeIf { it.isNotEmpty() }
+        val cleaned = key?.replace(CONTROL_CHARS, "")?.trim()?.takeIf { it.isNotEmpty() }
         val ed = secretPrefs(c).edit()
-        if (trimmed == null) ed.remove(KEY_API) else ed.putString(KEY_API, trimmed)
+        if (cleaned == null) ed.remove(KEY_API) else ed.putString(KEY_API, encrypt(cleaned))
         ed.apply()
-        cachedApiKey = trimmed
+        cachedApiKey = cleaned
         apiKeyLoaded = true
         version.intValue++
     }

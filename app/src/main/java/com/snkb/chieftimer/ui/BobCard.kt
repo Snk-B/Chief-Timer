@@ -136,7 +136,7 @@ internal fun BobPlannerCard(plan: BobPlan, modifier: Modifier = Modifier) {
 
     TavernStoneCard(
         contentPadding = PaddingValues(0.dp),
-        modifier = modifier.wiggleOnTap(),
+        modifier = modifier,
     ) {
         Column(
             Modifier

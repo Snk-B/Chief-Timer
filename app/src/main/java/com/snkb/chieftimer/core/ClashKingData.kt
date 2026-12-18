@@ -1,5 +1,8 @@
 package com.snkb.chieftimer.core
 
+import java.util.Locale
+import kotlinx.serialization.json.longOrNull
+
 import java.util.TreeMap
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -26,8 +29,16 @@ import kotlinx.serialization.json.put
  */
 object ClashKingData {
     private const val TOWN_HALL = 1000001L
-    private val SKIP_IDS = setOf(TOWN_HALL, 1000015L /* Builder's Hut */, 1000064L /* B.O.B's Hut */)
-    private val BUILDING_CATEGORY = mapOf("Defense" to "d", "Army" to "a", "Resource" to "r", "Helper" to "p")
+    private val SKIP_IDS = setOf(TOWN_HALL, 1000064L /* B.O.B's Hut */)
+    private val BUILDING_CATEGORY = mapOf("Defense" to "d", "Army" to "a", "Resource" to "r", "Helper" to "p", "Worker" to "d")
+    private val PROD_BLDG = mapOf("Barracks" to "b", "Dark Barracks" to "d", "Workshop" to "w", "Squad Barracks" to "s")
+    private const val SCHEMA_VERSION = 3
+    private val DEPLETING_SUPERCHARGES = mapOf(
+        1000013L to listOf(listOf(208800L, 5_500_000L, 0L, 18L), listOf(306000L, 4_250_000L, 0L, 18L)),
+        1000027L to listOf(listOf(259200L, 8_000_000L, 0L, 18L), listOf(360000L, 5_000_000L, 0L, 18L)),
+        1000086L to listOf(listOf(345600L, 120_000L, 2L, 18L), listOf(414000L, 120_000L, 2L, 18L)),
+        1000089L to listOf(listOf(338400L, 8_500_000L, 0L, 18L), listOf(388800L, 7_000_000L, 0L, 18L)),
+    )
     private val RESOURCE = mapOf(
         "Gold" to 0, "Elixir" to 1, "Dark Elixir" to 2, "Gold or Elixir" to 3, "Builder Gold" to 4, "Builder Elixir" to 5,
     )
@@ -51,13 +62,15 @@ object ClashKingData {
         }.getOrDefault(false)
     }
 
-    /** True when [newData] differs from the data in use and does not know fewer Town Halls than it. */
+    /** True when [newData] differs from the data in use and does not know fewer Town Halls or older schema than it. */
     fun isBetter(newText: String, newData: MaxData, current: MaxData, currentText: String?): Boolean =
-        newData.maxTownHall >= current.maxTownHall && !sameData(newText, currentText)
+        newData.schemaVersion >= current.schemaVersion &&
+            newData.maxTownHall >= current.maxTownHall &&
+            (newData.schemaVersion > current.schemaVersion || !sameData(newText, currentText))
 
     /** ClashKing's file-name rule: lower case, spaces to `_`, and `.` `?` `\q` `’` removed. */
     internal fun clean(name: String): String =
-        name.lowercase().replace(" ", "_").replace(".", "").replace("?", "").replace("\\q", "").replace("’", "")
+        name.lowercase(Locale.ROOT).replace(" ", "_").replace(".", "").replace("?", "").replace("\\q", "").replace("’", "")
 
     /** Where the picture of an item is on assets.clashk.ing, relative to the site root. */
     internal fun iconPath(group: String, name: String, levels: Int, builderBase: Boolean = false): String = when (group) {
@@ -68,7 +81,7 @@ object ClashKingData {
         else -> "$group/${clean(name)}/icon.webp"
     }
 
-    private fun JsonObject.long(key: String): Long = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.long ?: 0L
+    private fun JsonObject.long(key: String): Long = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.longOrNull ?: 0L
     private fun JsonObject.intOrNull(key: String): Int? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { runCatching { it.int }.getOrNull() }
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
     private fun JsonObject.objects(key: String): List<JsonObject> = (this[key] as? JsonArray)?.map { it.jsonObject }.orEmpty()
@@ -117,21 +130,62 @@ object ClashKingData {
             return (0..maxBh).map { t -> total += u[t] ?: 0; total }
         }
 
-        class Out(val kind: String, val category: String, val counts: List<Int>?, val steps: List<List<Long>>, val name: String?, val icon: String?)
+        class Out(
+            val kind: String,
+            val category: String,
+            val counts: List<Int>?,
+            val steps: List<List<Long>>,
+            val name: String?,
+            val icon: String?,
+            val superchargeSteps: List<List<Long>>? = null,
+            val prodBuilding: String? = null,
+            val parentId: Long? = null,
+            val parentName: String? = null,
+            val depletesSoon: Boolean = false,
+            val heroName: String? = null,
+            val rarity: String? = null,
+            val prodBuildingLevel: Int? = null,
+        )
         val items = TreeMap<Long, Out>()
 
-        fun add(o: JsonObject, kind: String, category: String, steps: List<List<Long>>, group: String, builderBase: Boolean = false) {
+        fun add(
+            o: JsonObject,
+            kind: String,
+            category: String,
+            steps: List<List<Long>>,
+            group: String,
+            builderBase: Boolean = false,
+            superchargeSteps: List<List<Long>>? = null,
+            prodBuilding: String? = null,
+            depletesSoon: Boolean = false,
+            heroName: String? = null,
+            rarity: String? = null,
+            prodBuildingLevel: Int? = null,
+        ) {
             if (steps.isEmpty()) return
             val id = o.long("_id")
             val name = o.text("name") ?: return
-            items[id] = Out(kind, category, if (builderBase) bbCounts(id) else counts(id), steps, name, iconPath(group, name, steps.size, builderBase))
+            items[id] = Out(
+                kind,
+                category,
+                if (builderBase) bbCounts(id) else counts(id),
+                steps,
+                name,
+                iconPath(group, name, steps.size, builderBase),
+                superchargeSteps,
+                prodBuilding,
+                depletesSoon = depletesSoon,
+                heroName = heroName,
+                rarity = rarity,
+                prodBuildingLevel = prodBuildingLevel,
+            )
         }
         // A step without a Town Hall requirement would break the reader: assume the newest Town Hall (Builder Hall 1 in the
         // Builder Base, where the Builder Hall itself and B.O.B Control have none).
         fun th(value: Int?, builderBase: Boolean = false) = (value ?: if (builderBase) 1 else maxTh).toLong()
         fun resource(o: JsonObject) = (RESOURCE[o.text("upgrade_resource")] ?: 0).toLong()
 
-        // Buildings of the home village, including walls.
+        // Buildings of the home village, including walls and supercharges.
         for (o in root.objects("buildings")) {
             val id = o.long("_id")
             if (o.text("village") != "home" || id in SKIP_IDS || o["levels"] !is JsonArray) continue
@@ -144,9 +198,16 @@ object ClashKingData {
                 continue
             }
             val category = BUILDING_CATEGORY[type] ?: continue
+            val scOverride = DEPLETING_SUPERCHARGES[id]
+            val scObj = levels.mapNotNull { it["supercharge"] as? JsonObject }.lastOrNull()
+            val scSteps = scOverride ?: scObj?.let { sc ->
+                val scRes = (RESOURCE[sc.text("upgrade_resource")] ?: 0).toLong()
+                val scTh = th(sc.intOrNull("required_townhall"))
+                sc.objects("levels").map { sl -> listOf(sl.long("build_time"), sl.long("build_cost"), scRes, scTh) }
+            }?.takeIf { it.isNotEmpty() }
             add(o, "b", category, levels.map { l ->
                 listOf(l.long("build_time"), l.long("build_cost"), resource(o), th(l.intOrNull("required_townhall")))
-            }, "buildings")
+            }, "buildings", superchargeSteps = scSteps, depletesSoon = scOverride != null)
             // Listed without levels: keep what the app already has.
             if (levels.isEmpty()) previous?.items?.get(id.toInt())?.let { p ->
                 items[id] = Out(p.kind.toString(), p.category.toString(), p.counts, p.steps.map { s -> listOf(s.seconds, s.cost, s.resource.toLong(), s.townHall.toLong()) }, p.name, p.icon)
@@ -163,6 +224,8 @@ object ClashKingData {
         // own (kind b, category c) in the building step format; the picture is its defense's. Keep in step with gen_max_data_ck.cjs.
         root.objects("buildings").firstOrNull { it.long("_id") == 1000097L }?.let { station ->
             for (defense in station.objects("seasonal_defenses")) {
+                val defId = defense.long("_id").takeIf { it != 0L }
+                val defName = defense.text("name")
                 for (m in defense.objects("modules")) {
                     val levels = m.objects("levels")
                     val name = m.text("name") ?: continue
@@ -170,7 +233,8 @@ object ClashKingData {
                     items[m.long("_id")] = Out(
                         "b", "c", null,
                         levels.map { l -> listOf(l.long("build_time"), l.long("build_cost"), resource(m), th(l.intOrNull("required_townhall"))) },
-                        name, "buildings/seasonal-defense/${clean(defense.text("name") ?: "")}/level_1.webp",
+                        name, "buildings/seasonal-defense/${clean(defName ?: "")}/level_1.webp",
+                        parentId = defId, parentName = defName,
                     )
                 }
             }
@@ -189,7 +253,9 @@ object ClashKingData {
                 for (i in 0 until levels.size - 1) {
                     steps += listOf(levels[i].long("upgrade_time"), levels[i].long("upgrade_cost"), resource(o), th(levels[i + 1].intOrNull("required_townhall")))
                 }
-                add(o, kind, category, steps, group)
+                val pb = if (group == "troops") PROD_BLDG[o.text("production_building")] else null
+                val pbl = o.intOrNull("production_building_level")?.takeIf { it > 0 }
+                add(o, kind, category, steps, group, prodBuilding = pb, prodBuildingLevel = pbl)
             }
         }
 
@@ -206,7 +272,12 @@ object ClashKingData {
                 if (cost.long("glowy_ore") > 0 || cost.long("starry_ore") > 0) { step += cost.long("glowy_ore"); step += cost.long("starry_ore") }
                 steps += step
             }
-            add(o, "e", "a", steps, "equipment")
+            add(
+                o, "e", "a", steps, "equipment",
+                heroName = o.text("hero"),
+                rarity = o.text("rarity"),
+                prodBuildingLevel = o.intOrNull("production_building_level")?.takeIf { it > 0 },
+            )
         }
 
         // Builder Base (kinds in capitals): B buildings and traps, M Battle Machine and Battle Copter, S Star Laboratory
@@ -242,9 +313,30 @@ object ClashKingData {
         }
         require(items.size >= 20) { "Not enough items in the game data" }
 
+        // Helpers (gem upgrades, resource = 7) and Town Hall upgrade steps.
+        val helpersMap = TreeMap<Long, List<List<Long>>>()
+        for (h in root.objects("helpers")) {
+            val hLevels = h.objects("levels")
+            if (hLevels.isEmpty()) continue
+            helpersMap[h.long("_id")] = hLevels.map { l ->
+                listOf(0L, l.long("upgrade_cost"), 7L, th(l.intOrNull("required_townhall")))
+            }
+        }
+        val thSteps = thLevels.map { l ->
+            listOf(l.long("build_time"), l.long("build_cost"), 0L, th(l.intOrNull("level")))
+        }
+
         val out = buildJsonObject {
             put("source", "ClashKingAssets static_data.json")
+            put("schema", SCHEMA_VERSION)
             put("maxTh", maxTh)
+            put("wc", buildJsonObject { put("20", 150) })
+            if (thSteps.isNotEmpty()) put("th", JsonArray(thSteps.map { s -> JsonArray(s.map { v -> JsonPrimitive(v) }) }))
+            if (helpersMap.isNotEmpty()) {
+                put("hp", buildJsonObject {
+                    for ((id, steps) in helpersMap) put(id.toString(), JsonArray(steps.map { s -> JsonArray(s.map { v -> JsonPrimitive(v) }) }))
+                })
+            }
             put("items", buildJsonObject {
                 for ((id, it) in items) put(id.toString(), buildJsonObject {
                     put("k", it.kind)
@@ -253,6 +345,14 @@ object ClashKingData {
                     put("l", JsonArray(it.steps.map { s -> JsonArray(s.map { v -> JsonPrimitive(v) }) }))
                     it.name?.let { n -> put("nm", n) }
                     it.icon?.let { i -> put("i", i) }
+                    it.superchargeSteps?.let { sc -> put("sc", JsonArray(sc.map { s -> JsonArray(s.map { v -> JsonPrimitive(v) }) })) }
+                    it.prodBuilding?.let { pb -> put("pb", pb) }
+                    it.parentId?.let { pd -> put("pd", pd) }
+                    it.parentName?.let { pn -> put("pn", pn) }
+                    if (it.depletesSoon) put("ds", 1)
+                    it.heroName?.let { hr -> put("hr", hr) }
+                    it.rarity?.let { rr -> put("rr", rr) }
+                    it.prodBuildingLevel?.let { pbl -> put("pbl", pbl) }
                 })
             })
         }

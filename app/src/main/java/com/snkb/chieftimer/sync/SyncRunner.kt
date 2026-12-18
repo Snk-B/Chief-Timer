@@ -44,7 +44,7 @@ object SyncRunner {
     /**
      * Parses [clipboard], saves the new state to the account matching export tag, logs the result and refreshes widgets.
      */
-    suspend fun sync(context: Context, clipboard: String?, source: String): Result = withContext(NonCancellable) {
+    suspend fun sync(context: Context, clipboard: String?, source: String): Result = withContext(kotlinx.coroutines.Dispatchers.Default + NonCancellable) {
         val app = context.applicationContext
         val repo = StateRepository(app)
         val lang = com.snkb.chieftimer.locale.LanguageManager.language(context)
@@ -104,6 +104,7 @@ object SyncRunner {
 
                 val ok = outcome is SyncLogic.Outcome.Synced
                 if (ok) {
+                    runCatching { com.snkb.chieftimer.data.UpgradeQueueStore.reconcileWithExport(app, tag, export) }
                     runCatching {
                         val maxData = com.snkb.chieftimer.data.MaxDataStore.get(app)
                         com.snkb.chieftimer.core.RoadToMaxCalc.compute(maxData, export)?.let { road ->

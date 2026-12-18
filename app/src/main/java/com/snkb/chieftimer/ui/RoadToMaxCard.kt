@@ -77,7 +77,9 @@ import androidx.compose.ui.unit.sp
 import com.snkb.chieftimer.R
 import com.snkb.chieftimer.core.BobProgress
 import com.snkb.chieftimer.core.BuilderBaseRoad
+import com.snkb.chieftimer.core.BuilderScheduler
 import com.snkb.chieftimer.core.Countdown
+import com.snkb.chieftimer.core.DurationFormat
 import com.snkb.chieftimer.core.EquipmentHero
 import com.snkb.chieftimer.core.EquipmentItemStatus
 import com.snkb.chieftimer.core.EquipmentOverviewSummary
@@ -108,6 +110,7 @@ import com.snkb.chieftimer.data.Names
 import com.snkb.chieftimer.data.QueuedUpgrade
 import com.snkb.chieftimer.data.StateRepository
 import com.snkb.chieftimer.data.UpgradeQueueStore
+import com.snkb.chieftimer.locale.LanguageManager
 import com.snkb.chieftimer.sync.GoldPassStore
 import com.snkb.chieftimer.ui.theme.LocalChiefPalette
 import com.snkb.chieftimer.ui.theme.TavernGold
@@ -201,12 +204,19 @@ internal fun RoadToMaxCard(
     var includeWalls by remember { mutableStateOf(readIncludeWalls(context)) }
     var applyGoldPass by remember { mutableStateOf(readApplyGoldPass(context)) }
     var villageTab by rememberSaveable { mutableIntStateOf(0) }
+    var targetMaxTh by rememberSaveable { mutableStateOf(false) }
+    var hideSupercharges by rememberSaveable { mutableStateOf(false) }
+    var listView by rememberSaveable { mutableStateOf(false) }
     var screenData by remember { mutableStateOf<RoadScreenData?>(null) }
 
-    LaunchedEffect(export, version, accountTag) {
+    LaunchedEffect(export, version, accountTag, targetMaxTh) {
         screenData = if (export == null) null else withContext(Dispatchers.Default) {
             val data = MaxDataStore.get(context)
-            val road = RoadToMaxCalc.compute(data, export) ?: return@withContext null
+            val currentTh = export.townHallLevel ?: data.maxTownHall
+            val targetTh = if (targetMaxTh) data.maxTownHall else currentTh
+            val nowSec = System.currentTimeMillis() / 1000L
+            val road = RoadToMaxCalc.compute(data, export, targetTownHall = targetTh, now = nowSec, subtractActiveTimers = true)
+                ?: return@withContext null
             val bbRoad = RoadToMaxCalc.computeBuilderBase(data, export)
             val names = Names.get(context)
             val spend = StrategyPlanner.topSpendRecommendations(road, data, names)
@@ -228,10 +238,11 @@ internal fun RoadToMaxCard(
     val loaded = screenData ?: return
     val gpTag = accountTag.ifBlank { export?.tag.orEmpty() }
     val gp: GoldPassReduction = remember(gpTag, gpVersion) { GoldPassStore.reduction(context, gpTag) }
-    val hasGoldPass = gp.builderPercent > 0 || gp.researchPercent > 0
+    val hasGoldPass = gp.builderPercent > 0 || gp.researchPercent > 0 || gp.reEngagement
     val road = remember(loaded.road, gp, applyGoldPass) {
-        if (applyGoldPass && (gp.builderPercent > 0 || gp.researchPercent > 0)) loaded.road.withGoldPass(gp) else loaded.road
+        if (applyGoldPass && hasGoldPass) loaded.road.withGoldPass(gp) else loaded.road
     }
+    val activeGp = if (applyGoldPass && hasGoldPass) gp else GoldPassReduction.NONE
     val bbRoad = loaded.bbRoad
     val hasBb = bbRoad != null
     val effectiveTab = if (villageTab == 1 && hasBb) 1 else 0
@@ -311,7 +322,7 @@ internal fun RoadToMaxCard(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     ClashOutlinedText(
-                        text = stringResource(R.string.road_title, road.townHall),
+                        text = stringResource(R.string.road_title, road.targetTownHall),
                         fontSize = 18.sp,
                         color = Color.White,
                         strokeWidth = 5f,
@@ -330,10 +341,29 @@ internal fun RoadToMaxCard(
                 progress = (doneFraction ?: 1.0).toFloat(),
                 tone = TavernBarTone.GOLD,
             )
+            val currentTh = export?.townHallLevel ?: road.townHall
+            if (currentTh < data.maxTownHall) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TavernFilterPill(
+                        label = stringResource(R.string.road_target_current_th, currentTh),
+                        selected = !targetMaxTh,
+                        onClick = { targetMaxTh = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TavernFilterPill(
+                        label = stringResource(R.string.road_target_max_th, data.maxTownHall),
+                        selected = targetMaxTh,
+                        onClick = { targetMaxTh = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                BoostsQuickChip(accountTag = gpTag)
                 Clash3DButton(
                     enabled = !sharingCard,
                     onClick = {
@@ -514,6 +544,18 @@ internal fun RoadToMaxCard(
                 selected = sortMode == RoadItemSort.FASTEST,
                 onClick = { sortMode = RoadItemSort.FASTEST },
             )
+            TavernFilterPill(
+                label = stringResource(if (listView) R.string.road_view_grid else R.string.road_view_list),
+                selected = listView,
+                onClick = { listView = !listView },
+            )
+            if (road.supercharge.seconds > 0 || road.items.any { it.superchargeMax > 0 }) {
+                TavernFilterPill(
+                    label = stringResource(R.string.road_hide_supercharges),
+                    selected = hideSupercharges,
+                    onClick = { hideSupercharges = !hideSupercharges },
+                )
+            }
         }
         }
 
@@ -753,23 +795,6 @@ internal fun RoadToMaxCard(
             }
         }
 
-        item(key = "road_cat_buildings") {
-        CategoryCard(
-            title = stringResource(R.string.road_buildings),
-            buildingId = 1000015,
-            fallbackIconRes = R.drawable.road_builders,
-            done = road.work.buildings.done,
-            seconds = road.buildings.seconds / n,
-            remaining = road.buildings,
-            tone = TavernBarTone.GREEN,
-            dayUnit = dayUnit,
-            items = items('b'),
-            data = data,
-            filter = gridFilter,
-            pinnedIds = pinnedIds,
-            onItem = { selectedId = it.id },
-        )
-        }
         item(key = "road_cat_defences") {
         CategoryCard(
             title = stringResource(R.string.road_defences),
@@ -784,8 +809,66 @@ internal fun RoadToMaxCard(
             data = data,
             filter = gridFilter,
             pinnedIds = pinnedIds,
+            listView = listView,
+            goldPass = activeGp,
+            buildersCount = n,
+            maxBuilders = 6,
+            isResearch = false,
+            export = export,
             onItem = { selectedId = it.id },
         )
+        }
+        if (!hideSupercharges && (road.supercharge.seconds > 0 || road.items.any { it.superchargeMax > 0 })) {
+            item(key = "road_cat_supercharge") {
+                val scItems = remember(road.items) { road.items.filter { it.superchargeMax > 0 } }
+                CategoryCard(
+                    title = stringResource(R.string.road_supercharge),
+                    buildingId = 1000027,
+                    fallbackIconRes = R.drawable.road_builders,
+                    done = road.work.supercharge.done,
+                    seconds = road.supercharge.seconds / n,
+                    remaining = road.supercharge,
+                    tone = TavernBarTone.GOLD,
+                    dayUnit = dayUnit,
+                    items = scItems,
+                    data = data,
+                    filter = gridFilter,
+                    pinnedIds = pinnedIds,
+                    listView = listView,
+                    goldPass = activeGp,
+                    buildersCount = n,
+                    maxBuilders = 6,
+                    isResearch = false,
+                    includeSuperchargeInSched = true,
+                    export = export,
+                    onItem = { selectedId = it.id },
+                )
+            }
+        }
+        if (road.items.any { it.group == 'g' }) {
+            item(key = "road_cat_guardians") {
+            CategoryCard(
+                title = stringResource(R.string.road_guardians),
+                buildingId = 107000000,
+                fallbackIconRes = R.drawable.road_builders,
+                done = road.work.guardians.done,
+                seconds = road.guardians.seconds / n.coerceAtMost(3),
+                remaining = road.guardians,
+                tone = TavernBarTone.GOLD,
+                dayUnit = dayUnit,
+                items = items('g'),
+                data = data,
+                filter = gridFilter,
+                pinnedIds = pinnedIds,
+                listView = listView,
+                goldPass = activeGp,
+                buildersCount = n.coerceAtMost(3),
+                maxBuilders = 3,
+                isResearch = true,
+                export = export,
+                onItem = { selectedId = it.id },
+            )
+            }
         }
         if (road.items.any { it.group == 'c' }) {
             item(key = "road_cat_crafted") {
@@ -794,7 +877,7 @@ internal fun RoadToMaxCard(
                 buildingId = 1000097,
                 fallbackIconRes = R.drawable.road_builders,
                 done = road.work.crafted.done,
-                seconds = road.crafted.seconds / n,
+                seconds = road.crafted.seconds / n.coerceAtMost(3),
                 remaining = road.crafted,
                 tone = TavernBarTone.GOLD,
                 dayUnit = dayUnit,
@@ -802,6 +885,12 @@ internal fun RoadToMaxCard(
                 data = data,
                 filter = gridFilter,
                 pinnedIds = pinnedIds,
+                listView = listView,
+                goldPass = activeGp,
+                buildersCount = n.coerceAtMost(3),
+                maxBuilders = 3,
+                isResearch = false,
+                export = export,
                 onItem = { selectedId = it.id },
             )
             }
@@ -821,28 +910,63 @@ internal fun RoadToMaxCard(
                 data = data,
                 filter = gridFilter,
                 pinnedIds = pinnedIds,
+                listView = listView,
+                goldPass = activeGp,
+                buildersCount = n,
+                maxBuilders = 6,
+                isResearch = false,
+                export = export,
                 onItem = { selectedId = it.id },
             )
             }
         }
-        if (road.items.any { it.group == 'g' }) {
-            item(key = "road_cat_guardians") {
+        item(key = "road_cat_army") {
+            val armyItems = remember(road.items) { road.items.filter { it.group == 'b' && it.subGroup == 'a' } }
             CategoryCard(
-                title = stringResource(R.string.road_guardians),
-                buildingId = 107000000,
+                title = stringResource(R.string.road_army),
+                buildingId = 1000000,
                 fallbackIconRes = R.drawable.road_builders,
-                done = road.work.guardians.done,
-                seconds = road.guardians.seconds / n,
-                remaining = road.guardians,
-                tone = TavernBarTone.GOLD,
+                done = road.work.army.done,
+                seconds = road.army.seconds / n.coerceAtMost(3),
+                remaining = road.army,
+                tone = TavernBarTone.GREEN,
                 dayUnit = dayUnit,
-                items = items('g'),
+                items = armyItems,
                 data = data,
                 filter = gridFilter,
                 pinnedIds = pinnedIds,
+                listView = listView,
+                goldPass = activeGp,
+                buildersCount = n.coerceAtMost(3),
+                maxBuilders = 3,
+                isResearch = false,
+                export = export,
                 onItem = { selectedId = it.id },
             )
-            }
+        }
+        item(key = "road_cat_resources") {
+            val resItems = remember(road.items) { road.items.filter { it.group == 'b' && it.subGroup == 'r' } }
+            CategoryCard(
+                title = stringResource(R.string.road_resources_cat),
+                buildingId = 1000002,
+                fallbackIconRes = R.drawable.road_builders,
+                done = road.work.resources.done,
+                seconds = road.resources.seconds / n,
+                remaining = road.resources,
+                tone = TavernBarTone.GREEN,
+                dayUnit = dayUnit,
+                items = resItems,
+                data = data,
+                filter = gridFilter,
+                pinnedIds = pinnedIds,
+                listView = listView,
+                goldPass = activeGp,
+                buildersCount = n,
+                maxBuilders = 6,
+                isResearch = false,
+                export = export,
+                onItem = { selectedId = it.id },
+            )
         }
         if (includeWalls) {
             item(key = "road_cat_walls") {
@@ -863,7 +987,12 @@ internal fun RoadToMaxCard(
                 pinnedIds = pinnedIds,
                 onItem = { selectedId = it.id },
                 extraContent = if (wallItems.any { !it.maxed }) {
-                    { WallLootSimulator(road = road, data = data, builderPercent = wallBp) }
+                    {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WallTierBreakdownTable(road = road, data = data, builderFactor = activeGp.effectiveFactor(activeGp.builderPercent))
+                            WallLootSimulator(road = road, data = data, builderPercent = wallBp)
+                        }
+                    }
                 } else null,
             )
             }
@@ -882,10 +1011,17 @@ internal fun RoadToMaxCard(
             data = data,
             filter = gridFilter,
             pinnedIds = pinnedIds,
+            listView = listView,
+            goldPass = activeGp,
+            buildersCount = n,
+            maxBuilders = 6,
+            isResearch = false,
+            export = export,
             onItem = { selectedId = it.id },
         )
         }
         item(key = "road_cat_troops") {
+        val regTroops = remember(road.items) { road.items.filter { it.group == 'l' && it.subGroup == 'l' } }
         CategoryCard(
             title = stringResource(R.string.road_troops),
             buildingId = 1000007,
@@ -895,12 +1031,61 @@ internal fun RoadToMaxCard(
             remaining = road.troops,
             tone = TavernBarTone.ELIXIR,
             dayUnit = dayUnit,
-            items = items('l'),
+            items = regTroops,
             data = data,
             filter = gridFilter,
             pinnedIds = pinnedIds,
+            listView = listView,
+            goldPass = activeGp,
+            isResearch = true,
             onItem = { selectedId = it.id },
         )
+        }
+        if (road.items.any { it.group == 'l' && it.subGroup == 'k' }) {
+            item(key = "road_cat_dark_troops") {
+                val darkItems = remember(road.items) { road.items.filter { it.group == 'l' && it.subGroup == 'k' } }
+                CategoryCard(
+                    title = stringResource(R.string.road_dark_troops),
+                    buildingId = 1000026,
+                    fallbackIconRes = R.drawable.road_dark_elixir,
+                    done = road.work.darkTroops.done,
+                    seconds = road.darkTroops.seconds,
+                    remaining = road.darkTroops,
+                    tone = TavernBarTone.ELIXIR,
+                    dayUnit = dayUnit,
+                    items = darkItems,
+                    data = data,
+                    filter = gridFilter,
+                    pinnedIds = pinnedIds,
+                    listView = listView,
+                    goldPass = activeGp,
+                    isResearch = true,
+                    onItem = { selectedId = it.id },
+                )
+            }
+        }
+        if (road.items.any { it.group == 'l' && it.subGroup == 's' }) {
+            item(key = "road_cat_squads") {
+                val squadItems = remember(road.items) { road.items.filter { it.group == 'l' && it.subGroup == 's' } }
+                CategoryCard(
+                    title = stringResource(R.string.road_squads),
+                    buildingId = 1000106,
+                    fallbackIconRes = R.drawable.road_lab,
+                    done = road.work.squads.done,
+                    seconds = road.squads.seconds,
+                    remaining = road.squads,
+                    tone = TavernBarTone.ELIXIR,
+                    dayUnit = dayUnit,
+                    items = squadItems,
+                    data = data,
+                    filter = gridFilter,
+                    pinnedIds = pinnedIds,
+                    listView = listView,
+                    goldPass = activeGp,
+                    isResearch = true,
+                    onItem = { selectedId = it.id },
+                )
+            }
         }
         item(key = "road_cat_spells") {
         CategoryCard(
@@ -916,6 +1101,9 @@ internal fun RoadToMaxCard(
             data = data,
             filter = gridFilter,
             pinnedIds = pinnedIds,
+            listView = listView,
+            goldPass = activeGp,
+            isResearch = true,
             onItem = { selectedId = it.id },
         )
         }
@@ -933,6 +1121,9 @@ internal fun RoadToMaxCard(
             data = data,
             filter = gridFilter,
             pinnedIds = pinnedIds,
+            listView = listView,
+            goldPass = activeGp,
+            isResearch = true,
             onItem = { selectedId = it.id },
         )
         }
@@ -950,6 +1141,8 @@ internal fun RoadToMaxCard(
             data = data,
             filter = gridFilter,
             pinnedIds = pinnedIds,
+            listView = listView,
+            goldPass = activeGp,
             onItem = { selectedId = it.id },
         )
         }
@@ -967,6 +1160,9 @@ internal fun RoadToMaxCard(
             data = data,
             filter = gridFilter,
             pinnedIds = pinnedIds,
+            listView = listView,
+            goldPass = activeGp,
+            isResearch = true,
             onItem = { selectedId = it.id },
         )
         }
@@ -1299,7 +1495,7 @@ internal fun RoadToMaxCard(
 
     if (selectedEntry != null) {
         val (selectedItem, isBbSelected) = selectedEntry
-        val sheetTh = if (isBbSelected) bbRoad?.builderHall ?: road.townHall else road.townHall
+        val sheetTh = if (isBbSelected) bbRoad?.builderHall ?: road.targetTownHall else road.targetTownHall
         ItemSheet(
             item = selectedItem,
             data = data,
@@ -1308,6 +1504,7 @@ internal fun RoadToMaxCard(
             isBuilderBase = isBbSelected,
             accountTag = gpTag,
             queueVersion = queueVersion,
+            goldPass = if (isBbSelected) GoldPassReduction.NONE else activeGp,
         ) { selectedId = null }
     }
 }
@@ -1439,7 +1636,7 @@ private fun SpendNowCard(
     var resTab by rememberSaveable { mutableIntStateOf(0) }
     val activeList = recommendations[resTab].orEmpty()
 
-    TavernStoneCard(contentPadding = PaddingValues(0.dp), modifier = Modifier.wiggleOnTap()) {
+    TavernStoneCard(contentPadding = PaddingValues(0.dp)) {
         Column(
             Modifier.fillMaxWidth().clickable { open = !open }.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1574,7 +1771,6 @@ private fun BobTrackerCard(bob: BobProgress) {
 
     TavernStoneCard(
         contentPadding = PaddingValues(0.dp),
-        modifier = if (!bob.unlocked) Modifier.wiggleOnTap() else Modifier,
     ) {
         Column(
             Modifier
@@ -1715,7 +1911,7 @@ private fun ThReadinessCard(report: ThReadinessReport) {
     }
     var open by rememberSaveable { mutableStateOf(false) }
 
-    TavernStoneCard(contentPadding = PaddingValues(0.dp), modifier = Modifier.wiggleOnTap()) {
+    TavernStoneCard(contentPadding = PaddingValues(0.dp)) {
         Column(
             Modifier.fillMaxWidth().clickable { open = !open }.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1786,7 +1982,7 @@ private fun EquipmentOverviewCard(
         RoadTotals(shinyOre = overview.totalShinyLeft, glowyOre = overview.totalGlowyLeft, starryOre = overview.totalStarryLeft)
     }
 
-    TavernStoneCard(contentPadding = PaddingValues(0.dp), modifier = Modifier.wiggleOnTap()) {
+    TavernStoneCard(contentPadding = PaddingValues(0.dp)) {
         Column(
             Modifier.fillMaxWidth().clickable { open = !open }.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1988,7 +2184,6 @@ private fun OffenseChecklistCard(
 
     TavernStoneCard(
         contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.wiggleOnTap(),
     ) {
         Column(
             Modifier
@@ -2066,18 +2261,47 @@ private fun CategoryCard(
     data: MaxData = MaxData.EMPTY,
     filter: RoadGridFilter = RoadGridFilter(),
     pinnedIds: Set<Int> = emptySet(),
+    listView: Boolean = false,
+    goldPass: GoldPassReduction = GoldPassReduction.NONE,
+    buildersCount: Int = 1,
+    maxBuilders: Int = 1,
+    isResearch: Boolean = false,
+    includeSuperchargeInSched: Boolean = false,
+    export: VillageExport? = null,
     onItem: (RoadItem) -> Unit = {},
     extraContent: (@Composable () -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     val pal = LocalChiefPalette.current
     val icon = rememberGameIcon(buildingId, null, 40.dp, minPx = 128)
     val group = LocalRoadOpenGroup.current
     var ownOpen by rememberSaveable(title) { mutableStateOf(false) }
     val open = if (group != null) group.value == title else ownOpen
+    val names = remember { Names.get(context) }
+    var catBuilders by rememberSaveable(title) { mutableIntStateOf(buildersCount.coerceIn(1, maxBuilders.coerceAtLeast(1))) }
+    var catGoblin by rememberSaveable(title) { mutableStateOf(false) }
+    val hasBuilderSched = maxBuilders > 1 && seconds != null && remaining.seconds > 0L
+    val factor = if (isResearch) goldPass.effectiveFactor(goldPass.researchPercent) else goldPass.effectiveFactor(goldPass.builderPercent)
+    val schedResult = remember(items, data, catBuilders, catGoblin, factor, includeSuperchargeInSched, export) {
+        if (!hasBuilderSched || items.isEmpty()) null
+        else {
+            val (chains, cap) = BuilderScheduler.chainsForItems(
+                items = items,
+                data = data,
+                nameLookup = { names.name(it.id).takeUnless { n -> n.startsWith("#") } ?: it.name.orEmpty() },
+                factor = factor,
+                export = export,
+                now = System.currentTimeMillis() / 1000L,
+                subtractActiveTimers = true,
+                includeSupercharge = includeSuperchargeInSched,
+            )
+            BuilderScheduler.schedule(chains, catBuilders, catGoblin, maxLanesCap = cap)
+        }
+    }
+    val displayedSeconds = schedResult?.makespanSeconds ?: seconds
 
     TavernStoneCard(
         contentPadding = PaddingValues(0.dp),
-        modifier = if (items.isNotEmpty()) Modifier.wiggleOnTap() else Modifier,
     ) {
         Column(
             Modifier
@@ -2156,7 +2380,7 @@ private fun CategoryCard(
                     modifier = Modifier.width(56.dp),
                 )
                 ClashOutlinedText(
-                    text = if (seconds != null && remaining.seconds > 0) formatDuration(seconds, dayUnit) else stringResource(R.string.road_no_timer),
+                    text = if (displayedSeconds != null && remaining.seconds > 0) formatDuration(displayedSeconds, dayUnit) else stringResource(R.string.road_no_timer),
                     fontSize = 14.5.sp,
                     color = pal.accentLight,
                     strokeWidth = 4f,
@@ -2196,8 +2420,35 @@ private fun CategoryCard(
             }
             AnimatedVisibility(open && items.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (hasBuilderSched && schedResult != null) {
+                        BuilderSelectorRow(
+                            selected = catBuilders,
+                            includeGoblin = catGoblin,
+                            onSelect = { catBuilders = it },
+                            onToggleGoblin = { catGoblin = !catGoblin },
+                            maxBuilders = maxBuilders,
+                        )
+                        if (schedResult.bottlenecks.isNotEmpty()) {
+                            val top = schedResult.bottlenecks.first()
+                            Text(
+                                text = stringResource(
+                                    R.string.road_sched_summary,
+                                    schedResult.balancePercent.toInt(),
+                                    top.label,
+                                    top.levelsLeft,
+                                    formatDuration(top.totalSeconds, dayUnit),
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TavernGoldLight,
+                            )
+                        }
+                    }
                     extraContent?.invoke()
-                    ItemGrid(items, data, filter, pinnedIds = pinnedIds, onItem = onItem)
+                    if (listView) {
+                        ItemList(items, data, filter, goldPass = goldPass, isResearch = isResearch, dayUnit = dayUnit, pinnedIds = pinnedIds, onItem = onItem)
+                    } else {
+                        ItemGrid(items, data, filter, pinnedIds = pinnedIds, onItem = onItem)
+                    }
                 }
             }
         }
@@ -2205,6 +2456,150 @@ private fun CategoryCard(
 }
 
 /** The group's items as beveled tiles: lowest owned level badge, "×N" copy badge, initials for Crafted Defenses. */
+@Composable
+private fun WallTierBreakdownTable(road: RoadToMax, data: MaxData, builderFactor: Double) {
+    val pal = LocalChiefPalette.current
+    val wallItem = road.items.firstOrNull { it.group == 'w' } ?: return
+    val steps = data.items[wallItem.id]?.steps.orEmpty()
+    val tiers = remember(wallItem, steps, builderFactor) {
+        val grouped = wallItem.levels.groupingBy { it }.eachCount().toSortedMap()
+        grouped.filterKeys { it < wallItem.maxLevel }.map { (lvl, cnt) ->
+            var cumCost = 0L
+            for (target in (lvl + 1)..wallItem.maxLevel) {
+                val cap = data.wallCaps[target] ?: wallItem.count
+                val alreadyAtOrAbove = wallItem.levels.count { it >= target }
+                val canUpgrade = (cap - alreadyAtOrAbove).coerceAtLeast(0).coerceAtMost(cnt)
+                val stepCost = steps.getOrNull(target - 1)?.cost ?: 0L
+                cumCost += Math.round(stepCost * builderFactor) * canUpgrade
+            }
+            Triple(lvl, cnt, cumCost)
+        }
+    }
+    if (tiers.isEmpty()) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(pal.barTrackBg)
+            .border(1.dp, pal.barTrackRim, RoundedCornerShape(10.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.wall_tiers_title),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = TavernGoldLight,
+        )
+        for ((lvl, cnt, cost) in tiers) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.wall_tier_row, cnt, lvl, wallItem.maxLevel),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = compact(cost),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                    color = pal.accentLight,
+                )
+            }
+        }
+        val cap20 = data.wallCaps[20]
+        if (cap20 != null && wallItem.maxLevel >= 20) {
+            Text(
+                text = stringResource(R.string.wall_cap_note, cap20, wallItem.count),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ItemList(
+    items: List<RoadItem>,
+    data: MaxData,
+    filter: RoadGridFilter,
+    goldPass: GoldPassReduction,
+    isResearch: Boolean,
+    dayUnit: String,
+    pinnedIds: Set<Int> = emptySet(),
+    onItem: (RoadItem) -> Unit,
+) {
+    val context = LocalContext.current
+    val pal = LocalChiefPalette.current
+    val names = remember { Names.get(context) }
+    val sorted = remember(items, data, filter) { StrategyPlanner.filterAndSortRoadItems(items, data, filter) }
+    if (sorted.isEmpty()) {
+        Text(
+            text = stringResource(R.string.road_all_maxed),
+            style = MaterialTheme.typography.bodySmall,
+            color = pal.accentLight,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        return
+    }
+    val factor = if (isResearch) goldPass.effectiveFactor(goldPass.researchPercent) else goldPass.effectiveFactor(goldPass.builderPercent)
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (item in sorted) {
+            val picture = rememberGameIcon(item.id, item.lowest.coerceAtLeast(1), 36.dp, minPx = 96)
+            val title = craftedItemTitle(item, names)
+            val progress = if (item.maxLevel > 0 && item.count > 0) {
+                (item.levels.sumOf { it.coerceAtMost(item.maxLevel) }.toFloat() / (item.count * item.maxLevel)).coerceIn(0f, 1f)
+            } else 1f
+            val scaledCost = item.remainingCost.scaledFactor(factor)
+            val totalCostVal = scaledCost.gold + scaledCost.elixir + scaledCost.darkElixir + scaledCost.goldOrElixir
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(pal.barTrackBg)
+                    .border(if (item.id in pinnedIds) 1.5.dp else 1.dp, if (item.maxed) pal.accent else pal.cardBorder, RoundedCornerShape(10.dp))
+                    .clickable { onItem(item) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (picture != null) {
+                    Image(picture, contentDescription = null, filterQuality = FilterQuality.High, modifier = Modifier.size(34.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = if (item.count > 1) "$title (×${item.count})" else title,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${item.lowest}/${item.maxLevel}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (item.maxed) TavernGreenLight else pal.accentLight,
+                        )
+                    }
+                    TavernWavyTubeBar(
+                        progress = progress,
+                        tone = if (item.maxed) TavernBarTone.GOLD else TavernBarTone.GREEN,
+                    )
+                    if (!item.maxed) {
+                        val timeStr = if (scaledCost.seconds > 0) formatDuration(scaledCost.seconds, dayUnit) else ""
+                        val costStr = if (totalCostVal > 0) compact(totalCostVal) else ""
+                        val meta = listOf(costStr, timeStr).filter { it.isNotEmpty() }.joinToString(" · ")
+                        if (meta.isNotEmpty()) {
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun WallLootSimulator(road: RoadToMax, data: MaxData, builderPercent: Int) {
     val pal = LocalChiefPalette.current
@@ -2395,20 +2790,25 @@ private fun ItemSheet(
     isBuilderBase: Boolean = false,
     accountTag: String = "",
     queueVersion: Int = 0,
+    goldPass: GoldPassReduction = GoldPassReduction.NONE,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val pal = LocalChiefPalette.current
-    val steps = data.items[item.id]?.steps.orEmpty()
+    val itemDef = data.items[item.id]
+    val steps = itemDef?.steps.orEmpty()
+    val scSteps = itemDef?.superchargeSteps.orEmpty().filter { it.townHall <= townHall }
     val floor = if (item.group in setOf('l', 'x', 'm', 'e') || (isBuilderBase && item.group == 'h')) 1 else 0
-    val left = remember(item, data, floor) {
+    val isResearchItem = item.group in setOf('l', 'x', 'm', 'p', 'g')
+    val factor = if (isBuilderBase || item.group == 'e') 1.0 else if (isResearchItem) goldPass.effectiveFactor(goldPass.researchPercent) else goldPass.effectiveFactor(goldPass.builderPercent)
+    val left = remember(item, data, floor, factor) {
         var t = RoadTotals()
         for (level in item.levels) {
             for (i in level.coerceAtLeast(floor) until item.maxLevel) {
                 steps.getOrNull(i)?.let { t = t.add(it) }
             }
         }
-        t
+        t.scaledFactor(factor)
     }
     val nextIdx = item.lowest.coerceAtLeast(floor)
     val nextStep = if (!item.maxed && nextIdx < item.maxLevel) steps.getOrNull(nextIdx) else null
@@ -2492,6 +2892,69 @@ private fun ItemSheet(
                 RoadCostChip(R.drawable.road_elixir, left.builderElixir)
                 RoadGoldOrElixirChip(left.goldOrElixir)
                 RoadOreChips(left)
+            }
+            if (!item.maxed && nextIdx < item.maxLevel) {
+                HorizontalDivider(color = pal.barTrackRim.copy(alpha = 0.65f))
+                Text(
+                    text = stringResource(R.string.road_item_per_level),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TavernGoldLight,
+                )
+                for (lvlIdx in nextIdx until item.maxLevel) {
+                    val st = steps.getOrNull(lvlIdx) ?: continue
+                    val stepCost = Math.round(st.cost * factor)
+                    val stepSec = Math.round(st.seconds * factor)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.road_item_level_arrow, lvlIdx, lvlIdx + 1),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        val costPart = if (st.resource == 6) {
+                            "${compact(st.cost)} ${stringResource(R.string.ore_shiny_short)}"
+                        } else if (stepCost > 0) {
+                            compact(stepCost)
+                        } else ""
+                        val timePart = if (stepSec > 0) formatDuration(stepSec, dayUnit) else ""
+                        Text(
+                            text = listOf(costPart, timePart).filter { it.isNotEmpty() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = pal.accentLight,
+                        )
+                    }
+                }
+            }
+            if (scSteps.isNotEmpty()) {
+                HorizontalDivider(color = pal.barTrackRim.copy(alpha = 0.65f))
+                Text(
+                    text = stringResource(R.string.road_supercharge),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TavernGoldLight,
+                )
+                for ((idx, st) in scSteps.withIndex()) {
+                    val stepCost = Math.round(st.cost * factor)
+                    val stepSec = Math.round(st.seconds * factor)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "⚡ ${idx + 1}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "${compact(stepCost)} · ${formatDuration(stepSec, dayUnit)}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = pal.accentLight,
+                        )
+                    }
+                }
             }
             if (nextStep != null && accountTag.isNotBlank()) {
                 val isPinned = remember(queueVersion, accountTag, item.id, targetLevel) {
@@ -2588,7 +3051,7 @@ private fun oreLeagueLabel(lg: OreLeague): Int = when (lg) {
 }
 
 @Composable
-private fun RoadCostChip(@DrawableRes icon: Int, amount: Long) {
+internal fun RoadCostChip(@DrawableRes icon: Int, amount: Long) {
     if (amount <= 0) return
     val pal = LocalChiefPalette.current
     val shape = RoundedCornerShape(10.dp)
@@ -2607,7 +3070,7 @@ private fun RoadCostChip(@DrawableRes icon: Int, amount: Long) {
 }
 
 @Composable
-private fun RoadGoldOrElixirChip(amount: Long) {
+internal fun RoadGoldOrElixirChip(amount: Long) {
     if (amount <= 0) return
     val pal = LocalChiefPalette.current
     val shape = RoundedCornerShape(10.dp)
@@ -2627,7 +3090,7 @@ private fun RoadGoldOrElixirChip(amount: Long) {
 }
 
 @Composable
-private fun RoadOreChips(t: RoadTotals) {
+internal fun RoadOreChips(t: RoadTotals) {
     val shiny = stringResource(R.string.ore_shiny)
     val glowy = stringResource(R.string.ore_glowy)
     val starry = stringResource(R.string.ore_starry)
@@ -2696,14 +3159,14 @@ private fun RoadRow(
 }
 
 private fun formatDuration(seconds: Long, dayUnit: String): String {
-    val days = seconds / 86_400
-    return if (days >= 1) String.format(Locale.US, "%,d %s", days, dayUnit) else Countdown.text(seconds, dayUnit)
+    val units = if (Locale.getDefault().language.startsWith("pt")) DurationFormat.PT else DurationFormat.EN
+    return DurationFormat.formatCompact(seconds, units)
 }
 
 /** 2,924,000,000 -> "2.92B", 47,000,000 -> "47.0M", 12,500 -> "12.5K". */
 internal fun compact(n: Long): String = when {
-    n >= 1_000_000_000 -> String.format(Locale.US, "%.2fB", n / 1e9)
-    n >= 1_000_000 -> String.format(Locale.US, "%.1fM", n / 1e6)
+    n >= 999_950_000 -> String.format(Locale.US, "%.2fB", n / 1e9)
+    n >= 999_950 -> String.format(Locale.US, "%.1fM", n / 1e6)
     n >= 1_000 -> String.format(Locale.US, "%.1fK", n / 1e3)
     else -> n.toString()
 }
@@ -2718,7 +3181,7 @@ private fun craftedParentId(moduleId: Int): Int? = when (moduleId) {
     else -> null
 }
 
-private fun craftedItemTitle(item: RoadItem, names: com.snkb.chieftimer.core.NameMap): String {
+internal fun craftedItemTitle(item: RoadItem, names: com.snkb.chieftimer.core.NameMap): String {
     if (item.group != 'c') return item.name ?: "#${item.id}"
     val stat = names.name(item.id).takeUnless { it.startsWith("#") }
     val parent = craftedParentId(item.id)?.let { names.name(it) }?.takeUnless { it.startsWith("#") }

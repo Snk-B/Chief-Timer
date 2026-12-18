@@ -41,10 +41,18 @@ object UpgradeQueueStore {
         return runCatching { JSON.decodeFromString(LIST_SER, raw) }.getOrDefault(emptyList())
     }
 
+    private fun bumpVersion() {
+        synchronized(this) {
+            runCatching {
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { version++ }
+            }.onFailure { version++ }
+        }
+    }
+
     private fun save(context: Context, tag: String, items: List<QueuedUpgrade>) {
         val norm = normalizeTag(tag)
         p(context).edit().putString(key(norm), JSON.encodeToString(LIST_SER, items)).apply()
-        version++
+        bumpVersion()
     }
 
     fun isPinned(context: Context, tag: String, id: Int, targetLevel: Int): Boolean =
@@ -81,26 +89,38 @@ object UpgradeQueueStore {
         save(context, tag, cur)
     }
 
+    fun removeItem(context: Context, tag: String, id: Int, targetLevel: Int) {
+        if (tag.isBlank()) return
+        val cur = list(context, tag).toMutableList()
+        val idx = cur.indexOfFirst { it.id == id && it.targetLevel == targetLevel }
+        if (idx < 0) return
+        cur.removeAt(idx)
+        save(context, tag, cur)
+    }
+
     fun clear(context: Context, tag: String) {
         if (tag.isBlank()) return
         p(context).edit().remove(key(tag)).apply()
-        version++
+        bumpVersion()
     }
 
     /** Pure reconciliation filter: keeps only items not yet started or reached in [export]. */
     fun filterRemaining(queue: List<QueuedUpgrade>, export: VillageExport): List<QueuedUpgrade> {
         if (queue.isEmpty()) return emptyList()
-        val activeJobs = export.jobs.groupBy { it.dataId }
+        val activeJobs = export.jobs.groupBy { it.dataId }.mapValues { (_, list) -> list.toMutableList() }
         val kept = mutableListOf<QueuedUpgrade>()
         val usedMatches = HashMap<Pair<Int, Int>, Int>()
         for (q in queue) {
-            val running = activeJobs[q.id].orEmpty().any { it.targetLevel >= q.targetLevel }
+            val pool = activeJobs[q.id]
+            val activeIdx = pool?.indexOfFirst { it.targetLevel >= q.targetLevel } ?: -1
+            if (activeIdx >= 0 && pool != null) {
+                pool.removeAt(activeIdx)
+                continue
+            }
             val owned = export.ownedLevels[q.id].orEmpty()
             val priorClaimed = usedMatches[q.id to q.targetLevel] ?: 0
             val eligibleCopies = owned.count { it >= q.targetLevel }
-            if (running) {
-                continue
-            } else if (eligibleCopies > priorClaimed) {
+            if (eligibleCopies > priorClaimed) {
                 usedMatches[q.id to q.targetLevel] = priorClaimed + 1
                 continue
             }

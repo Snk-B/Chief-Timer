@@ -165,7 +165,7 @@ class TimerEngine(val settings: BoostSettings = BoostSettings()) {
         events: List<EventModifier> = emptyList(),
     ): List<SpeedBoost> {
         val result = mutableListOf<SpeedBoost>()
-        val dur = settings.boostDurationSec.toDouble()
+        val dur = settings.boostDurationSec.coerceAtLeast(1L).toDouble()
         val potionsApply = !job.isGoblin || settings.boostsApplyToGoblin
         boosts.filter {
             potionsApply && (it.type.category == job.category ||

@@ -99,19 +99,25 @@ class CompanionService : Service() {
     private val overlayClipboardFallback = Runnable { triggerOverlayClipboardFallback() }
     private val overlayFocusDeadline = Runnable { runOverlayClipboardImport() }
 
-    private val pollUsage = object : Runnable {
+    private val pollUsage: Runnable = object : Runnable {
         override fun run() {
             if (!shouldAutoMonitor()) return
             val pm = getSystemService(PowerManager::class.java)
-            if (pm?.isInteractive != true) return
-            pollForegroundGame()
-            val t = now()
-            if (session.active) lastGameActivityMs = t
-            val delay = CompanionLogic.nextPollDelayMs(
-                active = session.active,
-                sinceLastGameActivityMs = (t - lastGameActivityMs).coerceAtLeast(0L),
-            )
-            handler.postDelayed(this, delay)
+            val km = getSystemService(android.app.KeyguardManager::class.java)
+            if (pm?.isInteractive != true || km?.isKeyguardLocked == true) return
+            serviceScope.launch(Dispatchers.IO) {
+                pollForegroundGame()
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    if (!shouldAutoMonitor()) return@withContext
+                    val t = now()
+                    if (session.active) lastGameActivityMs = t
+                    val delay = CompanionLogic.nextPollDelayMs(
+                        active = session.active,
+                        sinceLastGameActivityMs = (t - lastGameActivityMs).coerceAtLeast(0L),
+                    )
+                    handler.postDelayed(pollUsage, delay)
+                }
+            }
         }
     }
 
@@ -124,10 +130,13 @@ class CompanionService : Service() {
                     session.onGameLeft(now())
                     apply()
                 }
-                Intent.ACTION_SCREEN_ON -> {
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     if (shouldAutoMonitor()) {
-                        lastQueryEndMs = (System.currentTimeMillis() - 10_000L).coerceAtLeast(0L)
-                        startPolling()
+                        val km = getSystemService(android.app.KeyguardManager::class.java)
+                        if (km?.isKeyguardLocked != true) {
+                            lastQueryEndMs = (System.currentTimeMillis() - 10_000L).coerceAtLeast(0L)
+                            startPolling()
+                        }
                     }
                 }
             }
@@ -147,6 +156,7 @@ class CompanionService : Service() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         screenReceiverRegistered = true
@@ -214,13 +224,10 @@ class CompanionService : Service() {
     private fun startPolling() {
         handler.removeCallbacks(pollUsage)
         val pm = getSystemService(PowerManager::class.java)
-        if (pm?.isInteractive == true && shouldAutoMonitor()) {
-            lastGameActivityMs = now()
-            pollForegroundGame()
-            handler.postDelayed(
-                pollUsage,
-                CompanionLogic.nextPollDelayMs(session.active, 0L),
-            )
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        if (pm?.isInteractive == true && km?.isKeyguardLocked != true && shouldAutoMonitor()) {
+            if (lastGameActivityMs == 0L || session.active) lastGameActivityMs = now()
+            handler.post(pollUsage)
         }
     }
 
@@ -283,15 +290,17 @@ class CompanionService : Service() {
             }
         }
         if (currentActive != session.active) {
-            if (currentActive) {
-                lastGameActivityMs = now()
-                session.onGameEntered(lastGameActivityMs)
-            } else {
-                manualOverride = false
-                lastGameActivityMs = now()
-                session.onGameLeft(lastGameActivityMs)
+            handler.post {
+                if (currentActive) {
+                    lastGameActivityMs = now()
+                    session.onGameEntered(lastGameActivityMs)
+                } else {
+                    manualOverride = false
+                    lastGameActivityMs = now()
+                    session.onGameLeft(lastGameActivityMs)
+                }
+                apply()
             }
-            apply()
         }
     }
 
@@ -718,6 +727,7 @@ class CompanionService : Service() {
         fun sync(context: Context) {
             val app = context.applicationContext
             if (CompanionPrefs.enabled(app) && CompanionPrefs.usageAccessAllowed(app)) {
+                if (instance != null) return
                 runCatching {
                     ContextCompat.startForegroundService(
                         app,

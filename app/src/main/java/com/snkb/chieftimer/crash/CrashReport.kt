@@ -48,7 +48,11 @@ object CrashReport {
             appendLine()
         }
         val trace = stackTrace(error)
-        val text = header + trace
+        val sanitized = trace
+            .replace(Regex("""(?i)\bBearer\s+\S+"""), "Bearer <REDACTED>")
+            .replace(Regex("""eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}"""), "<JWT_REDACTED>")
+            .replace(Regex("""#[0-9A-Za-z]{4,}"""), "#REDACTED")
+        val text = header + sanitized
         return if (text.length <= MAX_CHARS) text else text.take(MAX_CHARS) + "\n… (cut at $MAX_CHARS characters)"
     }
 

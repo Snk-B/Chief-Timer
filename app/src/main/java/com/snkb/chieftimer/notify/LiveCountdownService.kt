@@ -115,10 +115,10 @@ class LiveCountdownService : Service() {
             try {
                 while (isActive) {
                     val interactive = pm?.isInteractive != false
-                    val waitMs = if (interactive || soonestLeftSec <= 15L) {
+                    val waitMs = if (interactive) {
                         TICK_MS
                     } else {
-                        minOf(5_000L, (soonestLeftSec - 15L) * 1_000L).coerceAtLeast(TICK_MS)
+                        ((soonestLeftSec - 1L) * 1_000L).coerceAtLeast(TICK_MS)
                     }
                     if (waitMs <= TICK_MS) {
                         delay(TICK_MS)
@@ -133,7 +133,7 @@ class LiveCountdownService : Service() {
                     }
                     if (newlyFinished.isNotEmpty()) {
                         val app = applicationContext
-                        scope.launch {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                             runCatching { WidgetUpdater.updateAll(app, "live_done") }
                         }
                     }

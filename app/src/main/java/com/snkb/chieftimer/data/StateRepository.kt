@@ -5,6 +5,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.snkb.chieftimer.core.AccountMeta
@@ -27,13 +29,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "chief_timer")
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "chief_timer",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 /**
  * All persisted state lives in one Preferences DataStore supporting multi-account storage and global settings.
  */
 class StateRepository(context: Context) {
-    private val store = context.applicationContext.dataStore
+    private val appContext = context.applicationContext
+    private val store = appContext.dataStore
 
     private suspend fun ensureMigrated(prefs: MutablePreferences) {
         if (prefs[ACCOUNTS_INDEX] != null) return
@@ -225,6 +231,7 @@ class StateRepository(context: Context) {
             prefs[ACCOUNTS_INDEX] = AccountsIndex(accounts = remaining, selectedTag = nextSelected).encode()
             prefs.remove(stateKey(norm))
             prefs.remove(settingsKey(norm))
+            prefs.remove(historyKey(norm))
             prefs.remove(OLD_STATE)
             prefs.remove(OLD_SETTINGS)
 
@@ -238,6 +245,10 @@ class StateRepository(context: Context) {
                 }
             }
         }
+        runCatching { UpgradeQueueStore.clear(appContext, norm) }
+        runCatching { com.snkb.chieftimer.sync.GoldPassStore.clear(appContext, norm) }
+        runCatching { RoadmapPrefs.clear(appContext, norm) }
+        runCatching { com.snkb.chieftimer.ui.ForgeStore.clearAll(appContext, norm) }
     }
 
     suspend fun syncVillage(tag: String, export: VillageExport, clipboard: String): SyncLogic.Outcome {
@@ -509,6 +520,11 @@ class StateRepository(context: Context) {
             ensureMigrated(prefs)
             val index = AccountsIndex.decode(prefs[ACCOUNTS_INDEX])
             val tag = index.selectedTag ?: index.accounts.firstOrNull()?.tag
+            if (prefs[ACCOUNTS_INDEX] != null && tag == null) {
+                val (next, r) = transform(AppState())
+                result = r
+                return@edit
+            }
             val key = tag?.let { stateKey(it) } ?: OLD_STATE
             val (next, r) = transform(AppState.decode(prefs[key]))
             prefs[key] = next.encode()
@@ -584,7 +600,9 @@ class StateRepository(context: Context) {
                 playerName = next.playerName,
                 townHallTheme = next.townHallTheme,
             )
-            prefs[acctKey] = updatedAcct.encode()
+            if (prefs[ACCOUNTS_INDEX] == null || tag != null) {
+                prefs[acctKey] = updatedAcct.encode()
+            }
             if (tag != null) {
                 val export = AppState.decode(prefs[stateKey(tag)]).export
                 val resolvedTheme = TownHallThemes.resolve(export?.townHallLevel, export?.buildingVariants.orEmpty(), next.townHallTheme)
@@ -601,6 +619,7 @@ class StateRepository(context: Context) {
             ensureMigrated(prefs)
             val index = AccountsIndex.decode(prefs[ACCOUNTS_INDEX])
             val tag = index.selectedTag ?: index.accounts.firstOrNull()?.tag
+            if (prefs[ACCOUNTS_INDEX] != null && tag == null) return@edit
             val key = tag?.let { stateKey(it) } ?: OLD_STATE
             prefs[key] = transform(AppState.decode(prefs[key])).encode()
         }

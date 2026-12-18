@@ -944,17 +944,25 @@ private fun HelperLevelRow(
             }
         }
 
-        Text(
-            text = when {
-                row.level == 0 -> "—"
-                row.stepGemCost == 0 -> stringResource(R.string.roadmap_helper_free)
-                else -> "${row.stepGemCost} 💎"
-            },
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = if (row.stepGemCost == 0) TavernGreenLight else TavernGoldLight,
-            modifier = Modifier.weight(0.75f),
-            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-        )
+        when {
+            row.level == 0 -> Text(
+                text = "—",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = TavernGoldLight,
+                modifier = Modifier.weight(0.75f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            )
+            row.stepGemCost == 0 -> Text(
+                text = stringResource(R.string.roadmap_helper_free),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = TavernGreenLight,
+                modifier = Modifier.weight(0.75f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            )
+            else -> Box(Modifier.weight(0.75f), contentAlignment = Alignment.CenterEnd) {
+                GemCostBadge(row.stepGemCost)
+            }
+        }
     }
 }
 

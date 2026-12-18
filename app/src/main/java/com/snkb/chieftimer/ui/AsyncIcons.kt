@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 internal fun rememberGameIcon(id: Int?, level: Int?, sizeDp: Dp, minPx: Int = 0): ImageBitmap? {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val version = MaxDataStore.version
+    val version = MaxDataStore.version + WidgetIcons.version
     val sizePx = maxOf(with(density) { sizeDp.roundToPx() }, minPx).coerceAtLeast(1)
     var bitmap by remember(id, level, sizePx, version) {
         val hit = id?.let { WidgetIcons.get(context).cachedImageBitmapForLevel(it, level, sizePx) }
@@ -48,7 +48,7 @@ internal fun rememberGameIcon(id: Int?, level: Int?, sizeDp: Dp, minPx: Int = 0)
 internal fun rememberFirstGameIcon(ids: List<Int>, level: Int?, sizeDp: Dp, minPx: Int = 0): ImageBitmap? {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val version = MaxDataStore.version
+    val version = MaxDataStore.version + WidgetIcons.version
     val sizePx = maxOf(with(density) { sizeDp.roundToPx() }, minPx).coerceAtLeast(1)
     var bitmap by remember(ids, level, sizePx, version) {
         val hit = if (ids.isEmpty()) null else {
@@ -76,7 +76,7 @@ internal fun rememberNamedGameIcon(name: String, sizeDp: Dp, enabled: Boolean = 
     if (!enabled) return null
     val context = LocalContext.current
     val density = LocalDensity.current
-    val version = MaxDataStore.version
+    val version = MaxDataStore.version + WidgetIcons.version
     val sizePx = with(density) { sizeDp.roundToPx() }.coerceAtLeast(1)
     var bitmap by remember(name, sizePx, version) {
         mutableStateOf(WidgetIcons.get(context).cachedImageBitmap(name, sizePx))

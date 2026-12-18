@@ -42,6 +42,7 @@ object RemoteIcons {
     private val tried = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private val levelGate = Semaphore(4)
+    private val redrawLock = Any()
     @Volatile private var redrawJob: kotlinx.coroutines.Job? = null
 
     /**
@@ -63,14 +64,17 @@ object RemoteIcons {
             val dir = File(app.filesDir, "remote_icons").also { it.mkdirs() }
             val tmp = File(dir, "$key.tmp")
             tmp.writeBytes(bytes)
-            if (!tmp.renameTo(File(dir, "$key.webp"))) return@launch
+            val fileName = "$key.webp"
+            if (!tmp.renameTo(File(dir, fileName))) return@launch
+            WidgetIcons.get(app).onRemoteIconAdded(fileName)
             // Several arrive together: redraw once, shortly after the last one.
-            redrawJob?.cancel()
-            redrawJob = scope.launch {
-                kotlinx.coroutines.delay(1_500)
-                WidgetIcons.get(app).refreshRemote()
-                MaxDataStore.touch()
-                runCatching { com.snkb.chieftimer.widget.WidgetUpdater.updateAll(app, "icons") }
+            synchronized(redrawLock) {
+                redrawJob?.cancel()
+                redrawJob = scope.launch {
+                    kotlinx.coroutines.delay(1_500)
+                    WidgetIcons.bumpVersion()
+                    runCatching { com.snkb.chieftimer.widget.WidgetUpdater.updateAll(app, "icons") }
+                }
             }
         }
     }

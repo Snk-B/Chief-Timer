@@ -1,5 +1,7 @@
 package com.snkb.chieftimer.online
 
+import com.snkb.chieftimer.update.readBounded
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -24,6 +26,10 @@ object TierIcons {
 
     fun cachedBitmap(tierId: Int): Bitmap? = if (tierId > 0) cache.get(tierId) else null
 
+    fun trim() {
+        cache.evictAll()
+    }
+
     fun bitmap(context: Context, tierId: Int): Bitmap? {
         if (tierId <= 0) return null
         cache.get(tierId)?.let { return it }
@@ -40,18 +46,18 @@ object TierIcons {
         if (tierId <= 0 || url == null || !url.startsWith("https://$HOST/")) return@withContext false
         runCatching {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
                 connectTimeout = 10_000
                 readTimeout = 15_000
             }
             try {
                 if (conn.responseCode != 200 || conn.contentLengthLong > MAX_BYTES) return@runCatching false
-                val bytes = conn.inputStream.use { it.readBytes() }
-                if (bytes.size > MAX_BYTES) return@runCatching false
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching false
+                val bytes = conn.inputStream.use { it.readBounded(MAX_BYTES) } ?: return@runCatching false
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching false
                 target.parentFile?.mkdirs()
                 val tmp = File(target.path + ".tmp")
                 tmp.writeBytes(bytes)
-                tmp.renameTo(target).also { ok -> if (ok) cache.remove(tierId) }
+                tmp.renameTo(target).also { ok -> if (ok) cache.put(tierId, bmp) }
             } finally {
                 conn.disconnect()
             }

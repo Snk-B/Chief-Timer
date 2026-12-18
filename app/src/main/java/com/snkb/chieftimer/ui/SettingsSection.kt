@@ -326,8 +326,8 @@ fun LazyListScope.settingsSectionItems(
                 GoldPassDialog(
                     initial = gp,
                     laterLabel = stringResource(android.R.string.cancel),
-                    onSave = { gold, br, rr ->
-                        GoldPassStore.save(context, selectedTag, GoldPassLogic.monthKey(System.currentTimeMillis() / 1000L), gold, br, rr)
+                    onSave = { gold, br, rr, re ->
+                        GoldPassStore.save(context, selectedTag, GoldPassLogic.monthKey(System.currentTimeMillis() / 1000L), gold, br, rr, re)
                         gpOpen = false
                         gpScope.launch { SyncRunner.refreshWidgets(context.applicationContext, "settings") }
                     },

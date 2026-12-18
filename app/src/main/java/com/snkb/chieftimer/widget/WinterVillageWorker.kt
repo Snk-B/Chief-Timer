@@ -28,10 +28,9 @@ object WinterVillageWorker {
         }
         val atMs = end.toInstant().toEpochMilli() + 1_000L
         try {
-            if (WidgetAlarm.canScheduleExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
+            am.setAndAllowWhileIdle(AlarmManager.RTC, atMs, pi)
         } catch (_: SecurityException) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
+            am.setAndAllowWhileIdle(AlarmManager.RTC, atMs, pi)
         }
     }
 }

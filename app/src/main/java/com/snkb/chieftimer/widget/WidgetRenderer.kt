@@ -26,6 +26,8 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.res.ResourcesCompat
@@ -311,11 +313,8 @@ class WidgetRenderer(private val context: Context) {
         }
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val smallSize = android.util.SizeF(250f, 130f)
-            val largeSize = android.util.SizeF(250f, 320f)
-            val smallRv = renderSmall(model, liveCountdown, options, appWidgetId, multipleAccounts)
-            val largeRv = renderLarge(model, liveCountdown, options, appWidgetId, multipleAccounts)
-            RemoteViews(mapOf(smallSize to smallRv, largeSize to largeRv))
+            if (isSmall) renderSmall(model, liveCountdown, options, appWidgetId, multipleAccounts)
+            else renderLarge(model, liveCountdown, options, appWidgetId, multipleAccounts)
         } else {
             if (isSmall) renderSmall(model, liveCountdown, options, appWidgetId, multipleAccounts)
             else renderLarge(model, liveCountdown, options, appWidgetId, multipleAccounts)
@@ -1119,6 +1118,7 @@ class WidgetIcons private constructor(private val context: Context) {
     fun warmUp() {
         available
         townHallNames()
+        idsWithLevels()
     }
 
     fun refreshRemote() {
@@ -1131,12 +1131,30 @@ class WidgetIcons private constructor(private val context: Context) {
         }
     }
 
+    fun onRemoteIconAdded(fileName: String) {
+        synchronized(this) {
+            remote = (remote ?: remoteDir.list()?.toSet() ?: emptySet()) + fileName
+            val base = fileName.substringBeforeLast('.')
+            val id = base.substringBefore('_').toIntOrNull()
+            if (id != null) {
+                levelIds = levelIds?.let { it + id }
+                val prefix = "L:$id:"
+                resolvedKeyCache.keys.removeAll { it.startsWith(prefix) }
+            }
+            resolvedKeyCache.remove("F:$base")
+            resolvedKeyCache.remove("N:$base")
+        }
+    }
+
     private val cacheKb = ((Runtime.getRuntime().maxMemory() / 1024L) / 10L).toInt().coerceIn(8 * 1024, 24 * 1024)
     private val cache = object : LruCache<String, Bitmap>(cacheKb) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             (value.allocationByteCount / 1024).coerceAtLeast(1)
     }
-    private val imageCache = LruCache<String, ImageBitmap>(256)
+    private val imageCache = object : LruCache<String, ImageBitmap>((cacheKb / 2).coerceAtLeast(4 * 1024)) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            ((value.width * value.height * 4) / 1024).coerceAtLeast(1)
+    }
     private val resolvedKeyCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     @Suppress("DEPRECATION")
@@ -1206,15 +1224,13 @@ class WidgetIcons private constructor(private val context: Context) {
     }
 
     private fun cachedLevelKey(id: Int, level: Int?): String? {
-        val warm = remote != null && bundledCache != null
+        if (remote == null || bundledCache == null || levelIds == null) return null
         val cacheKey = "L:$id:${level ?: -1}"
-        if (warm) {
-            resolvedKeyCache[cacheKey]?.let { cached ->
-                if (level != null && !cached.startsWith("${id}_${level}.")) {
-                    requestExactLevelIfMissing(id, level)
-                }
-                return cached.ifEmpty { null }
+        resolvedKeyCache[cacheKey]?.let { cached ->
+            if (level != null && !cached.startsWith("${id}_${level}.")) {
+                requestExactLevelIfMissing(id, level)
             }
+            return cached.ifEmpty { null }
         }
         var hit: String? = null
         if (level != null) {
@@ -1227,7 +1243,7 @@ class WidgetIcons private constructor(private val context: Context) {
             }
         }
         if (hit == null) hit = cachedBitmapKey(id.toString())
-        if (warm) resolvedKeyCache[cacheKey] = hit.orEmpty()
+        resolvedKeyCache[cacheKey] = hit.orEmpty()
         return hit
     }
 
@@ -1440,6 +1456,17 @@ class WidgetIcons private constructor(private val context: Context) {
         val TH19_THEMES = setOf("archer", "barbarian", "wizard")
         private val LEVEL_NAME = Regex("^(\\d+)_\\d+\\.(?:webp|png)$")
         @Volatile private var instance: WidgetIcons? = null
+
+        var version by androidx.compose.runtime.mutableIntStateOf(0)
+            private set
+
+        fun bumpVersion() {
+            synchronized(this) {
+                runCatching {
+                    androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { version++ }
+                }.onFailure { version++ }
+            }
+        }
 
         fun get(context: Context): WidgetIcons = instance ?: synchronized(this) {
             instance ?: WidgetIcons(context.applicationContext).also { instance = it }

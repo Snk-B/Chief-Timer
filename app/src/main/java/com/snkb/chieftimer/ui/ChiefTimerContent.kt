@@ -160,6 +160,7 @@ import kotlin.math.abs
 private enum class Destination(@StringRes val labelRes: Int, @DrawableRes val tavernIcon: Int) {
     TIMERS(R.string.nav_timers, R.drawable.ic_tavern_nav_timers),
     PLAN(R.string.nav_plan, R.drawable.ic_tavern_nav_plan),
+    STATUS(R.string.nav_status, R.drawable.ic_tavern_nav_status),
     CLASH(R.string.nav_clash, R.drawable.ic_tavern_nav_clash),
     SETTINGS(R.string.nav_settings, R.drawable.ic_tavern_nav_settings),
 }
@@ -170,6 +171,7 @@ private enum class Page(val dest: Destination, @StringRes val labelRes: Int?) {
     PLAN_ROAD(Destination.PLAN, R.string.plan_tab_road),
     PLAN_ROADMAP(Destination.PLAN, R.string.plan_tab_roadmap),
     PLAN_BEDTIME(Destination.PLAN, R.string.plan_tab_bedtime),
+    STATUS(Destination.STATUS, null),
     CLASH_EVENTS(Destination.CLASH, R.string.clash_tab_events),
     CLASH_ONLINE(Destination.CLASH, R.string.clash_tab_online),
     CLASH_CLAN(Destination.CLASH, R.string.clash_tab_clan),
@@ -193,9 +195,15 @@ private suspend fun PagerState.goTo(
     val from = currentPage
     if (target == from) return
     if (abs(target - from) > 1) {
-        fade.animateTo(0f, tween(90))
-        scrollToPage(target)
-        fade.animateTo(1f, tween(160))
+        try {
+            fade.animateTo(0f, tween(90))
+            scrollToPage(target)
+            fade.animateTo(1f, tween(160))
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                if (fade.value != 1f) fade.snapTo(1f)
+            }
+        }
     } else {
         animateScrollToPage(target, animationSpec = spec)
     }
@@ -293,7 +301,7 @@ fun ChiefTimerContent(
     val reduced = rememberReducedMotion()
     val powerSave = rememberPowerSaveMode()
     val pageHasWaves = (currentPage == Page.TIMERS && state.export?.jobs?.isNotEmpty() == true) ||
-        (currentPage == Page.PLAN_ROAD && state.export != null)
+        ((currentPage == Page.PLAN_ROAD || currentPage == Page.STATUS) && state.export != null)
     val waveActive = !reduced && !settings.ecoAnimations && !powerSave && pageHasWaves && !pager.isScrollInProgress
     val sharedWavePhase = rememberSharedWavePhase(active = waveActive)
     val pageSpring = remember(reduced) {
@@ -376,7 +384,7 @@ fun ChiefTimerContent(
     val hasSubTabs by remember { derivedStateOf { subPages.size > 1 } }
 
     ProvideAppHaptics {
-    BoxWithConstraints(Modifier.fillMaxSize().liquidGlassAmbientBackground(pal, bgBrush)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         val floating = floatingOn && !wide
         val glassActive = floating && GlassSetting.supported && (GlassSetting.enabled || pal.mode == ChiefThemeMode.LIQUID_GLASS)
@@ -476,13 +484,14 @@ fun ChiefTimerContent(
                                 ),
                             ) { index ->
                                 val page = Page.entries[index]
-                                val pageHasSubTabs = page.dest == Destination.PLAN || page.dest == Destination.SETTINGS || page.dest == Destination.CLASH
+                                val pageHasSubTabs = Page.entries.any { it.dest == page.dest && it.labelRes != null }
                                 val pageActiveState = remember(pager, index) {
                                     derivedStateOf { pager.currentPage == index && !pager.isScrollInProgress }
                                 }
                                 CompositionLocalProvider(
                                     LocalTopBarInset provides if (pageHasSubTabs) SubTabsHeight else 0.dp,
                                     LocalPageActiveState provides pageActiveState,
+                                    LocalReducedMotion provides reduced,
                                 ) {
                                     Box(Modifier.fillMaxSize().pageScale(pager, index, enabled = !reduced)) {
                                         screenState.SaveableStateProvider(page) {
@@ -512,6 +521,7 @@ fun ChiefTimerContent(
                                                 }
                                                 Page.PLAN_ROADMAP -> RoadmapPageHost(state, nowState, buildModel)
                                                 Page.PLAN_BEDTIME -> BedtimePageHost(state.export, nowState, buildModel)
+                                                Page.STATUS -> StatusPageHost(state.export, nowState, buildModel)
                                                 Page.CLASH_EVENTS -> EventsPageHost(nowState)
                                                 Page.CLASH_ONLINE -> OnlineScreen(
                                                     settings = settings,
@@ -758,6 +768,16 @@ private fun BedtimePageHost(
 private fun EventsPageHost(nowState: State<Long>) {
     val nowMinute by remember(nowState) { derivedStateOf { nowState.value / 60L } }
     EventsPage(nowMinute * 60L)
+}
+
+@Composable
+private fun StatusPageHost(
+    export: VillageExport?,
+    nowState: State<Long>,
+    buildModel: (Long) -> WidgetModel,
+) {
+    val statusModel = remember(buildModel) { buildModel(0L) }
+    VillageStatusScreen(export, statusModel, nowState)
 }
 
 @Composable
@@ -1834,7 +1854,7 @@ private fun TavernBottomNavBar(
                                                 tapNonce++
                                                 latestOnSelect(entry)
                                             }
-                                            .padding(vertical = 7.dp, horizontal = 3.dp),
+                                            .padding(vertical = 7.dp, horizontal = 0.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Column(
@@ -1845,7 +1865,7 @@ private fun TavernBottomNavBar(
                                                 painter = painterResource(entry.tavernIcon),
                                                 contentDescription = null,
                                                 modifier = Modifier
-                                                    .size(27.dp)
+                                                    .size(25.dp)
                                                     .graphicsLayer {
                                                         translationY = iconLift.toPx()
                                                         scaleX = iconScale
@@ -1855,9 +1875,9 @@ private fun TavernBottomNavBar(
                                             )
                                             ClashOutlinedText(
                                                 text = stringResource(entry.labelRes),
-                                                fontSize = 11.5.sp,
+                                                fontSize = 10.sp,
                                                 color = labelColor,
-                                                strokeWidth = if (selected) 4.4f else 3.4f,
+                                                strokeWidth = if (selected) 3.4f else 2.8f,
                                                 maxLines = 1,
                                                 autoShrink = true,
                                             )
@@ -2035,7 +2055,7 @@ private fun TavernBottomNavBar(
                                     painter = painterResource(entry.tavernIcon),
                                     contentDescription = null,
                                     modifier = Modifier
-                                        .size(27.dp)
+                                        .size(25.dp)
                                         .graphicsLayer {
                                             translationY = iconLift.toPx()
                                             scaleX = iconScale
@@ -2045,9 +2065,9 @@ private fun TavernBottomNavBar(
                                 )
                                 ClashOutlinedText(
                                     text = stringResource(entry.labelRes),
-                                    fontSize = 11.5.sp,
+                                    fontSize = 10.sp,
                                     color = labelColor,
-                                    strokeWidth = if (selected) 4.4f else 3.4f,
+                                    strokeWidth = if (selected) 3.4f else 2.8f,
                                     maxLines = 1,
                                     autoShrink = true,
                                 )

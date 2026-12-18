@@ -74,7 +74,7 @@ object OverviewWidgetUpdater {
         val now = System.currentTimeMillis() / 1000L
         val dayUnit = ctx.getString(R.string.time_day_short)
         val density = app.resources.displayMetrics.density
-        val iconPx = (24 * density).toInt() * 2
+        val iconPx = (24 * density).toInt().coerceAtLeast(1)
 
         val rowViews = accounts.take(MAX_ACCOUNTS).map { acct ->
             val state = repo.getAccountState(acct.tag)

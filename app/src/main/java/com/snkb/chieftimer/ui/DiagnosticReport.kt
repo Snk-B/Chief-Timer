@@ -22,16 +22,36 @@ object DiagnosticReport {
     private const val LOG_LINES = 30
     private const val CRASH_LINES = 40
     private val PLAYER_TAG_REGEX = Regex("""#[0-9A-Za-z]{4,}""")
+    private val BEARER_REGEX = Regex("""(?i)\bBearer\s+\S+""")
+    private val JWT_REGEX = Regex("""eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}""")
 
-    internal fun redactPersonalData(text: String, playerName: String? = null, playerTag: String? = null): String {
+    internal fun redactPersonalData(
+        text: String,
+        playerName: String? = null,
+        playerTag: String? = null,
+        extraNames: Collection<String> = emptyList(),
+        extraTags: Collection<String> = emptyList(),
+    ): String {
         var out = text
-        if (!playerTag.isNullOrBlank()) {
-            out = out.replace(playerTag, "#REDACTED", ignoreCase = true)
+        val allTags = buildList {
+            if (!playerTag.isNullOrBlank()) add(playerTag)
+            addAll(extraTags)
+        }
+        for (t in allTags) {
+            if (t.isNotBlank()) out = out.replace(t, "#REDACTED", ignoreCase = true)
         }
         out = PLAYER_TAG_REGEX.replace(out, "#REDACTED")
-        val trimmedName = playerName?.trim()
-        if (!trimmedName.isNullOrEmpty() && trimmedName.length >= 2) {
-            out = out.replace(Regex(Regex.escape(trimmedName), RegexOption.IGNORE_CASE), "<player>")
+        out = BEARER_REGEX.replace(out, "Bearer <REDACTED>")
+        out = JWT_REGEX.replace(out, "<JWT_REDACTED>")
+        val allNames = buildList {
+            if (!playerName.isNullOrBlank()) add(playerName)
+            addAll(extraNames)
+        }
+        for (n in allNames) {
+            val trimmedName = n.trim()
+            if (trimmedName.length >= 2) {
+                out = out.replace(Regex(Regex.escape(trimmedName), RegexOption.IGNORE_CASE), "<player>")
+            }
         }
         return out
     }
@@ -246,22 +266,29 @@ object DiagnosticReport {
         }
         appendLine()
         appendLine("Widget text")
+        val pName = model.playerName.takeIf { it.isNotBlank() }
+        val pTag = e?.tag ?: model.accountTag.takeIf { it.isNotBlank() }
         val previewLines = widgetPreview(model).lines()
         val sanitizedPreview = previewLines.mapIndexed { idx, line ->
             if (idx == 0 && line.endsWith("   [Sync]") && line != "Chief Timer   [Sync]") {
                 "Chief Timer   [Sync]"
             } else {
-                redactPersonalData(line, playerTag = e?.tag)
+                redactPersonalData(line, playerName = pName, playerTag = pTag)
             }
         }
         sanitizedPreview.forEach { appendLine("  $it") }
         appendLine()
         appendLine("Recent activity (newest first)")
         if (log.entries.isEmpty()) appendLine("  none")
-        log.entries.take(LOG_LINES).forEach { appendLine("  ${redactPersonalData(it.line(), playerTag = e?.tag)}") }
+        log.entries.take(LOG_LINES).forEach {
+            appendLine("  ${redactPersonalData(it.line(), playerName = pName, playerTag = pTag)}")
+        }
         appendLine()
         appendLine("Last crash")
         val crash = CrashReporter.lastReport(context)
-        if (crash == null) appendLine("  none saved") else crash.lines().take(CRASH_LINES).forEach { appendLine("  $it") }
+        if (crash == null) appendLine("  none saved")
+        else crash.lines().take(CRASH_LINES).forEach {
+            appendLine("  ${redactPersonalData(it, playerName = pName, playerTag = pTag)}")
+        }
     }
 }

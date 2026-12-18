@@ -18,6 +18,7 @@ data class ReleaseInfo(
     val apkName: String,
     val apkUrl: String,
     val apkSize: Long,
+    val apkSha256: String? = null,
 )
 
 /** Reading GitHub's "latest release" answer and comparing versions. No Android or network code here, so it is unit tested. */
@@ -52,18 +53,28 @@ object UpdateCheck {
         if ((root["draft"] as? JsonPrimitive)?.contentOrNull == "true") return null
         val tag = root["tag_name"]?.jsonPrimitive?.contentOrNull ?: return null
         val assets = (root["assets"] as? JsonArray) ?: return null
+        data class ApkAsset(val name: String, val url: String, val size: Long, val sha256: String?)
         val apk = assets.map { it as? JsonObject }.firstNotNullOfOrNull { a ->
             val name = a?.get("name")?.jsonPrimitive?.contentOrNull ?: return@firstNotNullOfOrNull null
             val url = a["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@firstNotNullOfOrNull null
-            if (name.endsWith(".apk", ignoreCase = true) && url.startsWith("https://github.com/Snk-B/Chief-Timer/", ignoreCase = true)) Triple(name, url, a["size"]?.jsonPrimitive?.longOrNull ?: 0L) else null
+            val digest = a["digest"]?.jsonPrimitive?.contentOrNull
+                ?.removePrefix("sha256:")
+                ?.lowercase(java.util.Locale.ROOT)
+                ?.takeIf { it.length == 64 && it.all { ch -> ch in '0'..'9' || ch in 'a'..'f' } }
+            if (name.endsWith(".apk", ignoreCase = true) &&
+                url.startsWith("https://github.com/Snk-B/Chief-Timer/releases/download/", ignoreCase = true)
+            ) {
+                ApkAsset(name, url, a["size"]?.jsonPrimitive?.longOrNull ?: 0L, digest)
+            } else null
         } ?: return null
         return ReleaseInfo(
             tag = tag,
             version = versionOf(tag),
             notes = root["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim(),
-            apkName = apk.first.replace(Regex("""[^A-Za-z0-9._-]"""), "_"),
-            apkUrl = apk.second,
-            apkSize = apk.third,
+            apkName = apk.name.replace(Regex("""[^A-Za-z0-9._-]"""), "_"),
+            apkUrl = apk.url,
+            apkSize = apk.size,
+            apkSha256 = apk.sha256,
         )
     }
 }

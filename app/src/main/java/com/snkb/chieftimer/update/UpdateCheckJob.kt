@@ -40,7 +40,9 @@ class UpdateCheckJob : JobService() {
             var retry = false
             try {
                 notifyIfNew(applicationContext)
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 retry = true // no network or GitHub unreachable: try again later
             }
             jobFinished(params, retry)
@@ -74,6 +76,7 @@ class UpdateCheckJob : JobService() {
             if (js.getPendingJob(JOB_ID) != null) return
             val job = JobInfo.Builder(JOB_ID, ComponentName(context, UpdateCheckJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setRequiresBatteryNotLow(true)
                 .setPeriodic(EVERY_MS)
                 .setPersisted(true)
                 .build()

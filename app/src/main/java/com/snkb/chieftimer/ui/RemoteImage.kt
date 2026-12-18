@@ -1,5 +1,7 @@
 package com.snkb.chieftimer.ui
 
+import com.snkb.chieftimer.update.readBounded
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -30,11 +32,15 @@ internal object RemoteImage {
 
     fun cached(url: String?): Bitmap? = url?.takeIf { it.isNotBlank() }?.let { mem.get(it) }
 
+    fun trim() {
+        mem.evictAll()
+    }
+
     suspend fun load(c: Context, url: String?): Bitmap? {
         if (url.isNullOrBlank()) return null
         mem.get(url)?.let { return it }
-        val f = file(c, url)
         return withContext(Dispatchers.IO) {
+            val f = file(c, url)
             val fromDisk = runCatching { if (f.exists()) BitmapFactory.decodeFile(f.path) else null }.getOrNull()
             if (fromDisk != null) {
                 mem.put(url, fromDisk)
@@ -45,11 +51,11 @@ internal object RemoteImage {
                 if (u.protocol != "https" || u.host !in HOSTS) return@runCatching null
                 val conn = u.openConnection() as HttpURLConnection
                 try {
+                    conn.instanceFollowRedirects = false
                     conn.connectTimeout = 10_000
                     conn.readTimeout = 15_000
                     if (conn.responseCode != 200 || conn.contentLengthLong > MAX_BYTES) return@runCatching null
-                    val bytes = conn.inputStream.use { it.readBytes() }
-                    if (bytes.size > MAX_BYTES) return@runCatching null
+                    val bytes = conn.inputStream.use { it.readBounded(MAX_BYTES) } ?: return@runCatching null
                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
                     val tmp = File(f.path + ".tmp")
                     tmp.writeBytes(bytes)
@@ -69,8 +75,11 @@ internal object RemoteImage {
 internal fun rememberRemoteImage(vararg urls: String?): ImageBitmap? {
     val context = LocalContext.current
     val key = urls.toList()
-    val initial = key.firstNotNullOfOrNull { RemoteImage.cached(it) }?.asImageBitmap()
+    val initial = androidx.compose.runtime.remember(key) {
+        key.firstNotNullOfOrNull { RemoteImage.cached(it) }?.asImageBitmap()
+    }
     val image by produceState(initialValue = initial, key1 = key) {
+        if (value != null) return@produceState
         for (u in key) {
             val bmp = RemoteImage.load(context, u)
             if (bmp != null) {

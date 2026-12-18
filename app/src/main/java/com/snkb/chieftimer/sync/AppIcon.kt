@@ -60,17 +60,21 @@ object AppIcon {
         if (ALL.none { it.component == component }) return
         val pm = context.packageManager
         // Enable the newly selected alias first so the app always has an active launcher entry.
-        pm.setComponentEnabledSetting(
-            ComponentName(context, component),
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP,
-        )
+        runCatching {
+            pm.setComponentEnabledSetting(
+                ComponentName(context, component),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
         for (c in ALL) {
             if (c.component == component) continue
             val cn = ComponentName(context, c.component)
             val state = runCatching { pm.getComponentEnabledSetting(cn) }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
             if (state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
-                pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+                runCatching {
+                    pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+                }
             }
         }
     }

@@ -12,19 +12,19 @@ import kotlinx.coroutines.launch
  * screen can never loop.
  */
 class ChiefApp : Application() {
+    private val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
-        if (!CrashReporter.isCrashProcess(this)) {
+        val isCrash = CrashReporter.isCrashProcess(this)
+        if (!isCrash) {
             com.snkb.chieftimer.ui.GlassSetting.init(this)
             com.snkb.chieftimer.ui.ScrollBlurSetting.init(this)
             com.snkb.chieftimer.ui.theme.AppFontStore.init(this)
-            com.snkb.chieftimer.data.UpdateHistoryStore.record(this)
-        }
-        // Event alerts keep one alarm for the next alert; make sure it exists (it is cleared by force-stop, not by a reboot).
-        runCatching { if (!CrashReporter.isCrashProcess(this)) com.snkb.chieftimer.notify.EventAlerts.schedule(this) }
-        runCatching { if (!CrashReporter.isCrashProcess(this)) com.snkb.chieftimer.widget.WinterVillageWorker.schedule(this) }
-        if (!CrashReporter.isCrashProcess(this)) {
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
+            appScope.launch {
+                runCatching { com.snkb.chieftimer.data.UpdateHistoryStore.record(this@ChiefApp) }
+                runCatching { com.snkb.chieftimer.notify.EventAlerts.schedule(this@ChiefApp) }
+                runCatching { com.snkb.chieftimer.widget.WinterVillageWorker.schedule(this@ChiefApp) }
                 runCatching { com.snkb.chieftimer.online.OnlineRefresher.applyKeyState(this@ChiefApp) }
             }
         }
@@ -46,6 +46,9 @@ class ChiefApp : Application() {
         com.snkb.chieftimer.widget.WidgetIcons.trimIfInitialized(level)
         if (level >= TRIM_MEMORY_BACKGROUND) {
             com.snkb.chieftimer.ui.TavernTextureCache.trim()
+            com.snkb.chieftimer.ui.RemoteImage.trim()
+            com.snkb.chieftimer.online.TierIcons.trim()
+            com.snkb.chieftimer.ui.AccountAvatarStore.trim()
         }
     }
 
@@ -55,5 +58,8 @@ class ChiefApp : Application() {
         if (CrashReporter.isCrashProcess(this)) return
         com.snkb.chieftimer.widget.WidgetIcons.trimIfInitialized(TRIM_MEMORY_COMPLETE)
         com.snkb.chieftimer.ui.TavernTextureCache.trim()
+        com.snkb.chieftimer.ui.RemoteImage.trim()
+        com.snkb.chieftimer.online.TierIcons.trim()
+        com.snkb.chieftimer.ui.AccountAvatarStore.trim()
     }
 }

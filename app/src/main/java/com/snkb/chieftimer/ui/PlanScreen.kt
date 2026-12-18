@@ -109,7 +109,8 @@ internal fun PlanPage(export: VillageExport?, model: WidgetModel, now: Long, pag
     val dayUnit = stringResource(R.string.time_day_short)
 
     val nowMinute = now / 60L
-    val gp = remember(model.accountTag, nowMinute) { GoldPassStore.reduction(context, model.accountTag) }
+    val gpVersion = GoldPassStore.version
+    val gp = remember(model.accountTag, gpVersion) { GoldPassStore.reduction(context, model.accountTag) }
     var slotPlans by remember { mutableStateOf<List<SlotPlanState>>(emptyList()) }
     if (page == 1 && export != null && model.hasData) {
         LaunchedEffect(export, model, dataVersion, nowMinute, window, filter, zone, gp) {
@@ -207,7 +208,7 @@ internal fun PlanPage(export: VillageExport?, model: WidgetModel, now: Long, pag
                     text = stringResource(R.string.road_gold_pass_active, gp.builderPercent, gp.researchPercent),
                     style = MaterialTheme.typography.labelMedium,
                     color = TavernGoldLight,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).let { m -> Modifier.padding(bottom = 6.dp) }.let { m -> m },
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).padding(bottom = 2.dp),
                 )
             }
         }

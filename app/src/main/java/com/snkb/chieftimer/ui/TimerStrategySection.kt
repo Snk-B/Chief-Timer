@@ -393,7 +393,7 @@ internal fun TimerStrategyCard(
         stringResource(R.string.strategy_card_subtitle)
     }
 
-    TavernStoneCard(contentPadding = PaddingValues(0.dp), modifier = Modifier.wiggleOnTap()) {
+    TavernStoneCard(contentPadding = PaddingValues(0.dp)) {
         Column(
             modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -813,7 +813,11 @@ private fun MagicSimulatorContent(
 
             val dataVersion = MaxDataStore.version
             val maxData = remember(dataVersion) { MaxDataStore.get(context) }
-            val road = remember(export, dataVersion) { RoadToMaxCalc.compute(maxData, export) }
+            val road by androidx.compose.runtime.produceState<com.snkb.chieftimer.core.RoadToMax?>(initialValue = null, export, dataVersion) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    RoadToMaxCalc.compute(maxData, export)
+                }
+            }
             val equipmentOverview = remember(road, dataVersion) {
                 road?.let { StrategyPlanner.equipmentOverview(it, maxData, names) }
             }
@@ -938,7 +942,11 @@ private fun CwlConflictsContent(
     val pal = LocalChiefPalette.current
     val dataVersion = MaxDataStore.version
     val maxData = remember(dataVersion) { MaxDataStore.get(context) }
-    val road = remember(export, dataVersion) { export?.let { RoadToMaxCalc.compute(maxData, it) } }
+    val road by androidx.compose.runtime.produceState<com.snkb.chieftimer.core.RoadToMax?>(initialValue = null, export, dataVersion) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            export?.let { RoadToMaxCalc.compute(maxData, it) }
+        }
+    }
     val medalsReport = remember(road, dataVersion, buildersTotal) {
         road?.let { StrategyPlanner.analyzeCwlMedals(it, maxData, names, buildersTotal) }
     }
@@ -1064,8 +1072,10 @@ private fun AlchemistContent(export: VillageExport?, snapshotNow: Long) {
     val context = LocalContext.current
     val pal = LocalChiefPalette.current
     val dataVersion = MaxDataStore.version
-    val road = remember(export, dataVersion) {
-        export?.let { RoadToMaxCalc.compute(MaxDataStore.get(context), it) }
+    val road by androidx.compose.runtime.produceState<com.snkb.chieftimer.core.RoadToMax?>(initialValue = null, export, dataVersion) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            export?.let { RoadToMaxCalc.compute(MaxDataStore.get(context), it) }
+        }
     }
     val plan: AlchemistPlan? = remember(export, road, snapshotNow) {
         StrategyPlanner.alchemistAnalysis(export, road, snapshotNow)

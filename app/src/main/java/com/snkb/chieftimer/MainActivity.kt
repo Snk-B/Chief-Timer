@@ -82,9 +82,7 @@ class MainActivity : ComponentActivity() {
         )
         syncRequestHandled = savedInstanceState != null
         val playSplash = savedInstanceState == null
-        intent?.getStringExtra(EXTRA_SELECT_TAG)?.let { tag ->
-            lifecycleScope.launch { rootSelectTag(tag) }
-        }
+        intent?.getStringExtra(EXTRA_SELECT_TAG)?.let { rootSelectTag(it) }
         requestedOpenPage.value = intent?.getStringExtra(EXTRA_OPEN_PAGE)
         com.snkb.chieftimer.update.UpdateCheckJob.sync(this)
         if (savedInstanceState == null) {
@@ -118,6 +116,7 @@ class MainActivity : ComponentActivity() {
 
     private var syncRequested = false
     private var syncRequestHandled = false
+    private var syncGeneration = 0
     private val externalSyncBusy = mutableStateOf(false)
     private val requestedOpenPage = mutableStateOf<String?>(null)
 
@@ -151,26 +150,29 @@ class MainActivity : ComponentActivity() {
         }
         if (syncRequested) {
             syncRequested = false
-            val text = SyncRunner.readClipboard(this)
-            ClipboardAutoSync.markUsed(this, text)
+            val rawClip = SyncRunner.readClipboard(this)
+            ClipboardAutoSync.markUsed(this, rawClip)
+            val gen = ++syncGeneration
             lifecycleScope.launch {
                 externalSyncBusy.value = true
                 val startedAt = System.currentTimeMillis()
                 try {
-                    val r = runCatching { SyncRunner.sync(this@MainActivity, text, "widget") }.getOrNull()
+                    val r = runCatching { SyncRunner.sync(this@MainActivity, rawClip, "widget") }.getOrNull()
                     if (r != null && !r.ok) android.widget.Toast.makeText(this@MainActivity, r.message, android.widget.Toast.LENGTH_LONG).show()
                 } finally {
                     val elapsed = System.currentTimeMillis() - startedAt
                     if (elapsed < 600L) delay(600L - elapsed)
-                    externalSyncBusy.value = false
+                    if (syncGeneration == gen) externalSyncBusy.value = false
                 }
             }
             return
         }
         if (!ClipboardAutoSync.enabled(this)) return
-        val clip = ClipboardAutoSync.pending(this, SyncRunner.readClipboard(this)) ?: return
-        ClipboardAutoSync.markUsed(this, clip)
+        val rawClip = SyncRunner.readClipboard(this)
+        val gen = ++syncGeneration
         lifecycleScope.launch {
+            val clip = withContext(Dispatchers.Default) { ClipboardAutoSync.pending(this@MainActivity, rawClip) } ?: return@launch
+            ClipboardAutoSync.markUsed(this@MainActivity, clip)
             externalSyncBusy.value = true
             val startedAt = System.currentTimeMillis()
             try {
@@ -178,7 +180,7 @@ class MainActivity : ComponentActivity() {
             } finally {
                 val elapsed = System.currentTimeMillis() - startedAt
                 if (elapsed < 600L) delay(600L - elapsed)
-                externalSyncBusy.value = false
+                if (syncGeneration == gen) externalSyncBusy.value = false
             }
         }
     }
@@ -216,9 +218,15 @@ private fun ChiefTimerApp(
 ) {
     val context = LocalContext.current
     val dataVersion = com.snkb.chieftimer.data.MaxDataStore.version
-    val names = remember(dataVersion) { Names.get(context) }
-    val times = remember(dataVersion) { Times.get(context) }
-    val widgetText = remember { WidgetTexts.get(context) }
+    val namesState = androidx.compose.runtime.produceState<com.snkb.chieftimer.core.NameMap?>(initialValue = null, dataVersion) {
+        value = withContext(Dispatchers.IO) { Names.get(context) }
+    }
+    val timesState = androidx.compose.runtime.produceState<com.snkb.chieftimer.core.UpgradeTimes?>(initialValue = null, dataVersion) {
+        value = withContext(Dispatchers.IO) { Times.get(context) }
+    }
+    val widgetTextState = androidx.compose.runtime.produceState<com.snkb.chieftimer.core.WidgetText?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) { WidgetTexts.get(context) }
+    }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var retry by remember { mutableIntStateOf(0) }
@@ -279,6 +287,22 @@ private fun ChiefTimerApp(
             }
         }
         is LoadState.Ready -> {
+            val names = namesState.value
+            val times = timesState.value
+            val widgetText = widgetTextState.value
+            if (names == null || times == null || widgetText == null) {
+                Surface {
+                    Column(
+                        Modifier.fillMaxSize().padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        LoadingIndicator()
+                        Text("Loading your village…", Modifier.padding(top = 16.dp))
+                    }
+                }
+                return
+            }
             val (state, settings, log) = loaded.data
             val previewLang = com.snkb.chieftimer.locale.LanguageManager.language(context)
             LaunchedEffect(settings.effectiveWidgetTheme, previewLang) {
@@ -324,8 +348,8 @@ private fun ChiefTimerApp(
             if (goldPassOpen) {
                 GoldPassDialog(
                     initial = GoldPassStore.answer(context, selectedTag),
-                    onSave = { gold, b, r ->
-                        GoldPassStore.save(context, selectedTag, month, gold, b, r)
+                    onSave = { gold, b, r, re ->
+                        GoldPassStore.save(context, selectedTag, month, gold, b, r, re)
                         goldPassOpen = false
                         scope.launch { SyncRunner.refreshWidgets(context, "app") }
                     },

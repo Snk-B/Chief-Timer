@@ -33,6 +33,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The home-screen widget, drawn with plain RemoteViews (not Glance) so it can use the Lilita One
@@ -122,12 +126,16 @@ class WidgetInternalReceiver : BroadcastReceiver() {
             RankedWidgetReceiver.ACTION_SWITCH_RANKED_ACCOUNT -> WidgetReceiverDispatch.switchRankedAccount(this, context, intent)
             com.snkb.chieftimer.online.OnlineRefresher.ACTION_ONLINE_REFRESH -> {
                 WidgetReceiverDispatch.runAsync(this) {
-                    runCatching { com.snkb.chieftimer.online.OnlineRefresher.run(context.applicationContext, "widget") }
+                    withTimeoutOrNull(8_000L) {
+                        runCatching { com.snkb.chieftimer.online.OnlineRefresher.run(context.applicationContext, "widget") }
+                    }
                 }
             }
             com.snkb.chieftimer.online.OnlineRefresher.ACTION_WAR_REMINDER -> {
                 WidgetReceiverDispatch.runAsync(this) {
-                    runCatching { com.snkb.chieftimer.online.OnlineRefresher.checkWarReminders(context.applicationContext) }
+                    withTimeoutOrNull(8_000L) {
+                        runCatching { com.snkb.chieftimer.online.OnlineRefresher.checkWarReminders(context.applicationContext) }
+                    }
                 }
             }
             ChiefWidgetReceiver.ACTION_DISMISS_LIVE -> {
@@ -291,11 +299,31 @@ object WidgetUpdater {
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, ChiefWidgetReceiver::class.java))
 
+    private val updateMutex = Mutex()
+    @Volatile private var dirtyPending = false
+
     /**
      * Everything that follows a change or an alarm: posts "… free" notifications for jobs that just
      * finished across all accounts, re-renders every placed widget with its account's state, and schedules alarms.
      */
-    suspend fun updateAll(context: Context, source: String): Int {
+    suspend fun updateAll(context: Context, source: String): Int = withContext(Dispatchers.Default) {
+        if (!updateMutex.tryLock()) {
+            dirtyPending = true
+            return@withContext 0
+        }
+        var total = 0
+        try {
+            do {
+                dirtyPending = false
+                total = runUpdatePass(context, source)
+            } while (dirtyPending)
+        } finally {
+            updateMutex.unlock()
+        }
+        total
+    }
+
+    private suspend fun runUpdatePass(context: Context, source: String): Int {
         val app = context.applicationContext
         val repo = StateRepository(app)
         return try {
@@ -321,6 +349,7 @@ object WidgetUpdater {
             val timesData = Times.get(app)
 
             val accountCache = HashMap<String, Pair<com.snkb.chieftimer.core.AppState, AccountSettings>>(accounts.size)
+            val builtModels = HashMap<Pair<String, String>, com.snkb.chieftimer.core.WidgetModel>()
 
             for (acct in accounts) {
                 var state = repo.getAccountState(acct.tag)
@@ -390,10 +419,13 @@ object WidgetUpdater {
                 }
 
                 if (liveLeadSec != null && state.export != null && !com.snkb.chieftimer.notify.AccountMute.isMuted(app, acct.tag)) {
-                    val acctModel = WidgetModelBuilder.build(
-                        state, settings, names, timesData, now, acct.tag,
-                        globalSettings.effectiveWidgetTheme, widgetText, GoldPassStore.reduction(app, acct.tag),
-                    )
+                    val gp = GoldPassStore.reduction(app, acct.tag)
+                    val acctModel = builtModels.getOrPut(acct.tag to globalSettings.effectiveWidgetTheme) {
+                        WidgetModelBuilder.build(
+                            state, settings, names, timesData, now, acct.tag,
+                            globalSettings.effectiveWidgetTheme, widgetText, gp,
+                        )
+                    }
                     fun collectLive(rows: List<WidgetRow>, catLabel: String, accentColor: Int) {
                         for (row in rows) {
                             val fin = row.finishAt ?: continue
@@ -447,7 +479,7 @@ object WidgetUpdater {
             val ids = widgetIds(app)
             if (ids.isEmpty()) {
                 WidgetAlarm.cancelRedraw(app)
-                return roadCount + roadmapCount + overviewCount
+                return roadCount + roadmapCount + overviewCount + nextFreeCount
             }
 
             val renderer = WidgetRenderer(app)
@@ -474,7 +506,9 @@ object WidgetUpdater {
                 )
 
                 val theme = repo.getWidgetTheme(id)
-                val model = WidgetModelBuilder.build(state, settings, names, Times.get(app), now, tag ?: "", theme, widgetText, GoldPassStore.reduction(app, tag))
+                val model = builtModels.getOrPut((tag ?: "") to theme) {
+                    WidgetModelBuilder.build(state, settings, names, timesData, now, tag ?: "", theme, widgetText, GoldPassStore.reduction(app, tag))
+                }
                 val style = repo.getWidgetStyle(id)
                 val multi = accounts.size > 1
                 try {
@@ -487,11 +521,14 @@ object WidgetUpdater {
                     manager.updateAppWidget(id, renderer.render(model, settings.liveCountdown, manager.getAppWidgetOptions(id), style, id, multi))
                 }
                 WidgetRenderer.lastDrawn[id] = System.currentTimeMillis()
-                manager.notifyAppWidgetViewDataChanged(id, com.snkb.chieftimer.R.id.list)
+                if (Build.VERSION.SDK_INT < 36 || !renderer.embedItems) {
+                    manager.notifyAppWidgetViewDataChanged(id, com.snkb.chieftimer.R.id.list)
+                }
 
                 WidgetSchedule.nextUpdateMs(model, nowMs, settings.liveCountdown)?.let { nextUpdates.add(it) }
             }
-            WidgetAlarm.scheduleRedraw(app, nextUpdates.minOrNull())
+            val anyStaticOnly = ids.isNotEmpty() && !globalSettings.liveCountdown
+            WidgetAlarm.scheduleRedraw(app, nextUpdates.minOrNull(), wakeup = !anyStaticOnly)
             ids.size + roadCount + roadmapCount + overviewCount + nextFreeCount
         } catch (t: Throwable) {
             repo.log(source, false, "Widget refresh failed: ${t.javaClass.simpleName}: ${t.message}")
@@ -515,18 +552,21 @@ object WidgetAlarm {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
     }
 
-    fun scheduleRedraw(context: Context, atMs: Long?) {
+    fun scheduleRedraw(context: Context, atMs: Long?, wakeup: Boolean = true) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val pi = intent(context, ChiefWidgetReceiver.ACTION_TICK, 1)
         if (atMs == null) return am.cancel(pi)
         val at = maxOf(atMs + SLACK_MS, System.currentTimeMillis() + MIN_DELAY_MS)
-        // Wake-capable and allowed in Doze: a plain RTC alarm is held back for hours while the phone
-        // idles, and the chronometers (which cannot stop themselves) then count past their finish.
+        val alarmType = if (wakeup) AlarmManager.RTC_WAKEUP else AlarmManager.RTC
         try {
-            if (canScheduleExact(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        } catch (e: SecurityException) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            if (wakeup) {
+                if (canScheduleExact(context)) am.setExactAndAllowWhileIdle(alarmType, at, pi)
+                else am.setAndAllowWhileIdle(alarmType, at, pi)
+            } else {
+                am.setAndAllowWhileIdle(alarmType, at, pi)
+            }
+        } catch (_: SecurityException) {
+            am.setAndAllowWhileIdle(alarmType, at, pi)
         }
     }
 
@@ -536,8 +576,9 @@ object WidgetAlarm {
         if (atMs == null) return am.cancel(pi)
         val at = maxOf(atMs + SLACK_MS, System.currentTimeMillis() + MIN_DELAY_MS)
         try {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        } catch (e: SecurityException) {
+            if (canScheduleExact(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } catch (_: SecurityException) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         }
     }

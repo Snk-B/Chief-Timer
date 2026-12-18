@@ -1314,8 +1314,8 @@ private fun GoldPassBanner(tag: String?, now: Long) {
         GoldPassDialog(
             initial = answer,
             laterLabel = stringResource(android.R.string.cancel),
-            onSave = { gold, b, r ->
-                GoldPassStore.save(context, tag, month, gold, b, r)
+            onSave = { gold, b, r, re ->
+                GoldPassStore.save(context, tag, month, gold, b, r, re)
                 open = false
                 scope.launch { SyncRunner.refreshWidgets(context.applicationContext, "settings") }
             },
@@ -1364,8 +1364,8 @@ private fun GoldPassQuickChip(tag: String, now: Long) {
         GoldPassDialog(
             initial = answer,
             laterLabel = stringResource(android.R.string.cancel),
-            onSave = { gold, b, r ->
-                GoldPassStore.save(context, tag, month, gold, b, r)
+            onSave = { gold, b, r, re ->
+                GoldPassStore.save(context, tag, month, gold, b, r, re)
                 open = false
                 scope.launch { SyncRunner.refreshWidgets(context.applicationContext, "app") }
             },
@@ -1401,7 +1401,11 @@ private fun SmartVillageAlertsBanner(
                                 modifier = Modifier.size(18.dp),
                             )
                         } else {
-                            Text("💎", fontSize = 13.sp)
+                            Image(
+                                painter = painterResource(R.drawable.road_gem),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                            )
                         }
                     },
                     onDismiss = onDismissGemBox,

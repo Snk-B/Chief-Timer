@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 object EventsStore {
     private const val URL_TEXT = "https://raw.githubusercontent.com/Snk-B/Chief-Timer/main/data/events.json"
     private const val PREFS = "events_remote"
-    private const val MIN_GAP_MS = 60_000L // not again within a minute (screen rotation, quick re-opens)
+    private const val MIN_GAP_MS = 15 * 60_000L // avoid frequent refetches across quick re-opens
     private const val MAX_BYTES = 256 * 1024
 
     var config by mutableStateOf(EventsConfig.EMPTY)
@@ -73,7 +73,13 @@ object EventsStore {
             }
         }
         val parsed = EventsConfig.parse(text) ?: throw IOException("The event list is not valid")
-        file(c).writeText(text)
+        val target = file(c)
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(target)) {
+            target.writeText(text)
+            tmp.delete()
+        }
         val now = System.currentTimeMillis()
         prefs(c).edit().putLong("updated", now).putLong("checked", now).apply()
         config = parsed

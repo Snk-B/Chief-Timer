@@ -15,7 +15,9 @@ import com.snkb.chieftimer.widget.WidgetAlarm
 import com.snkb.chieftimer.widget.WidgetInternalReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -27,13 +29,13 @@ import kotlinx.coroutines.withContext
  * When no API key is saved, nothing is scheduled and zero network calls are ever made.
  */
 object OnlineRefresher {
-    private const val JOB_ID = 4201
+    private const val JOB_ID = 4203
     private const val WAR_ALARM_CODE = 4202
     const val ACTION_WAR_REMINDER = "com.snkb.chieftimer.ACTION_WAR_REMINDER"
     const val ACTION_ONLINE_REFRESH = "com.snkb.chieftimer.ACTION_ONLINE_REFRESH"
 
     private val lock = Mutex()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val steps: List<OnlineSync.OnlineStep> = listOf(RankedStep, WarStep, ClanStep)
 
@@ -41,6 +43,7 @@ object OnlineRefresher {
         val app = context.applicationContext
         val js = app.getSystemService(JobScheduler::class.java) ?: return
         val intervalMs = minutes.coerceAtLeast(15) * 60_000L
+        if (js.getPendingJob(JOB_ID)?.intervalMillis == intervalMs) return
         val info = JobInfo.Builder(JOB_ID, ComponentName(app, OnlineRefreshJob::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPeriodic(intervalMs)
@@ -77,7 +80,7 @@ object OnlineRefresher {
         }
     }
 
-    suspend fun run(context: Context, reason: String): Boolean = withContext(Dispatchers.Default) {
+    suspend fun run(context: Context, reason: String): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
             val app = context.applicationContext
             if (!OnlinePrefsStore.hasApiKey(app)) return@withLock true
@@ -168,10 +171,12 @@ object OnlineRefresher {
 }
 
 class OnlineRefreshJob : JobService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var running: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
-        scope.launch {
+        running?.cancel()
+        running = scope.launch {
             try {
                 OnlineRefresher.run(applicationContext, "periodic")
             } finally {
@@ -181,5 +186,13 @@ class OnlineRefreshJob : JobService() {
         return true
     }
 
-    override fun onStopJob(params: JobParameters): Boolean = false
+    override fun onStopJob(params: JobParameters): Boolean {
+        running?.cancel()
+        return false
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
 }

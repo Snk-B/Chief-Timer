@@ -42,6 +42,7 @@ data class Job(
     val occurrence: Int = 0,
     val isGoblin: Boolean = false,
     val helperTimer: Long = 0,
+    val isSupercharge: Boolean = false,
 ) {
     val targetLevel: Int get() = currentLevel + 1
     val isNewBuilding: Boolean get() = currentLevel == 0
@@ -120,6 +121,8 @@ data class VillageExport(
     val labLevel: Int? = null,
     /** `building_variants`: Town Hall 19 themes the account owns (game IDs 119000000-2). */
     val buildingVariants: List<Int> = emptyList(),
+    /** Home-village building supercharge levels per owned copy (`dataId -> list of supercharge levels`). */
+    val superchargeLevels: Map<Int, List<Int>> = emptyMap(),
 ) {
     /** Builders derived from the export: huts + B.O.B. Null if no huts were found. */
     val derivedTotalBuilders: Int?

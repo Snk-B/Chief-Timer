@@ -231,8 +231,8 @@ fun ClashOutlinedText(
             style = fillStyle,
             onTextLayout = if (autoShrink) {
                 { res ->
-                    if (res.didOverflowWidth && shrinkFactor > 0.72f) {
-                        shrinkFactor = (shrinkFactor * 0.9f).coerceAtLeast(0.72f)
+                    if (res.didOverflowWidth && shrinkFactor > 0.58f) {
+                        shrinkFactor = (shrinkFactor * 0.9f).coerceAtLeast(0.58f)
                     }
                 }
             } else null,
@@ -1052,6 +1052,7 @@ fun TavernStoneCard(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(14.dp),
+    verticalSpacing: Dp = 10.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pal = LocalChiefPalette.current
@@ -1068,7 +1069,7 @@ fun TavernStoneCard(
             .padding(contentPadding),
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            Column(verticalArrangement = Arrangement.spacedBy(verticalSpacing), content = content)
         }
     }
 }
@@ -1300,7 +1301,7 @@ fun TavernWavyTubeBar(
     val pal = LocalChiefPalette.current
     val clamped = progress.coerceIn(0f, 1f)
     val displayFrac = maxOf(0.035f, clamped)
-    val reduced = rememberReducedMotion()
+    val reduced = LocalReducedMotion.current
     val pageActive = LocalPageActiveState.current.value
     val animateWave = !reduced && pageActive && displayFrac > 0.01f && clamped < 0.999f
     val sharedPhase = LocalWavePhase.current

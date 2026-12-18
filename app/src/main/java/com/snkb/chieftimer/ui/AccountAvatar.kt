@@ -85,10 +85,24 @@ object AccountAvatarStore {
         version++
     }
 
-    fun loadBitmap(c: Context, file: String): ImageBitmap? {
+    fun cached(file: String): ImageBitmap? = cache.get(file)
+
+    fun trim() {
+        cache.evictAll()
+    }
+
+    fun loadBitmap(c: Context, file: String, targetPx: Int = 192): ImageBitmap? {
         cache.get(file)?.let { return it }
         return runCatching {
-            c.assets.open("avatars/$file").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            c.assets.open("avatars/$file").use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            if (bounds.outWidth > 0 && bounds.outHeight > 0 && targetPx > 0) {
+                val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                while (maxDim / (sample * 2) >= targetPx) sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            c.assets.open("avatars/$file").use { BitmapFactory.decodeStream(it, null, opts) }?.asImageBitmap()
         }.getOrNull()?.also { cache.put(file, it) }
     }
 }
@@ -104,7 +118,17 @@ internal fun AccountAvatarBadge(
     val v = AccountAvatarStore.version
     val file = remember(tag, v) { tag?.let { AccountAvatarStore.getFile(context, it) } }
     val bgInt = remember(tag, v) { tag?.let { AccountAvatarStore.getColor(context, it) } ?: 0 }
-    val bmp = remember(file) { file?.let { AccountAvatarStore.loadBitmap(context, it) } }
+    val bmpState = androidx.compose.runtime.produceState<ImageBitmap?>(
+        initialValue = file?.let { AccountAvatarStore.cached(it) },
+        file,
+    ) {
+        if (file != null && value == null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                AccountAvatarStore.loadBitmap(context, file)
+            }
+        }
+    }
+    val bmp = bmpState.value
     val bgColor = if (bgInt != 0) Color(bgInt) else MaterialTheme.colorScheme.surfaceContainerHighest
 
     Box(
@@ -175,7 +199,16 @@ internal fun AccountAvatarPickerDialog(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
                 ) {
                     items(AccountAvatarStore.AVATARS) { file ->
-                        val bmp = remember(file) { AccountAvatarStore.loadBitmap(context, file) }
+                        val bmp by androidx.compose.runtime.produceState<ImageBitmap?>(
+                            initialValue = AccountAvatarStore.cached(file),
+                            file,
+                        ) {
+                            if (value == null) {
+                                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    AccountAvatarStore.loadBitmap(context, file)
+                                }
+                            }
+                        }
                         val isSel = selectedFile == file
                         val bg = if (selectedColor != 0) Color(selectedColor) else MaterialTheme.colorScheme.surfaceContainerHighest
                         Box(
@@ -191,9 +224,9 @@ internal fun AccountAvatarPickerDialog(
                                 .clickable { selectedFile = file },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (bmp != null) {
+                            bmp?.let { img ->
                                 Image(
-                                    bitmap = bmp,
+                                    bitmap = img,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     filterQuality = FilterQuality.High,

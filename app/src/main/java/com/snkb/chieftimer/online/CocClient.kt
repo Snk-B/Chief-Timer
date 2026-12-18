@@ -1,5 +1,7 @@
 package com.snkb.chieftimer.online
 
+import com.snkb.chieftimer.update.readBounded
+
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -61,15 +63,16 @@ class CocClient(
         val url = URL(baseUrl.trimEnd('/') + path)
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            instanceFollowRedirects = false
             connectTimeout = 15_000
             readTimeout = 20_000
-            setRequestProperty("Authorization", "Bearer $key")
             setRequestProperty("Accept", "application/json")
         }
         try {
+            conn.setRequestProperty("Authorization", "Bearer $key")
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val body = stream?.use { it.readBounded(8 * 1024 * 1024) }?.toString(Charsets.UTF_8).orEmpty()
             val retryAfter = conn.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000L)
             when {
                 code in 200..299 -> Attempt.Done(ApiResponse.Ok(body))
@@ -82,6 +85,8 @@ class CocClient(
                 code >= 500 -> Attempt.Retry(ApiResponse.Error(ApiError.SERVER, code), retryAfter)
                 else -> Attempt.Done(ApiResponse.Error(ApiError.SERVER, code))
             }
+        } catch (_: IllegalArgumentException) {
+            Attempt.Done(ApiResponse.Error(ApiError.KEY_REJECTED, 400))
         } catch (_: IOException) {
             Attempt.Retry(ApiResponse.Error(ApiError.OFFLINE), null)
         } finally {
