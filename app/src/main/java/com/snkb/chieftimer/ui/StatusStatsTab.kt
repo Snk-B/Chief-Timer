@@ -1,7 +1,6 @@
 package com.snkb.chieftimer.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,9 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -188,7 +186,7 @@ internal fun LazyListScope.statusStatsItems(
 
     item(key = "stats_table2") {
         val pal = LocalChiefPalette.current
-        TavernStoneCard(verticalSpacing = 4.dp) {
+        TavernStoneCard(verticalSpacing = 8.dp) {
             ClashOutlinedText(
                 text = stringResource(R.string.status_table_resources),
                 fontSize = 17.sp,
@@ -199,28 +197,40 @@ internal fun LazyListScope.statusStatsItems(
             val sc = road.supercharge
             val cr = road.crafted
             val sum = std + sc + cr + road.helpers
-            val resScroll = rememberScrollState()
             Column(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalFadingEdge(resScroll)
-                    .horizontalScroll(resScroll),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ResourceMatrixRow(
+                    iconRes = null,
                     label = stringResource(R.string.status_col_type),
                     c1 = stringResource(R.string.status_col_standard),
-                    c2 = "⚡ " + stringResource(R.string.road_supercharge),
-                    c3 = stringResource(R.string.road_crafted),
+                    c2 = "⚡ SC",
+                    c3 = stringResource(R.string.status_col_crafted_short),
                     c4 = "Σ " + stringResource(R.string.status_col_combined),
                     header = true,
                 )
                 HorizontalDivider(color = pal.barTrackRim.copy(alpha = 0.65f))
-                ResourceMatrixRow(stringResource(R.string.resource_gold), compact(std.gold), compact(sc.gold), compact(cr.gold), compact(sum.gold))
-                ResourceMatrixRow(stringResource(R.string.resource_elixir), compact(std.elixir), compact(sc.elixir), compact(cr.elixir), compact(sum.elixir))
-                ResourceMatrixRow(stringResource(R.string.status_res_mixed), compact(std.goldOrElixir), "0", "0", compact(sum.goldOrElixir))
-                ResourceMatrixRow(stringResource(R.string.resource_dark_elixir), compact(std.darkElixir), compact(sc.darkElixir), compact(cr.darkElixir), compact(sum.darkElixir))
-                ResourceMatrixRow(stringResource(R.string.status_res_gems), compact(road.helpers.gems), "0", "0", compact(sum.gems))
+                ResourceMatrixRow(R.drawable.road_gold, stringResource(R.string.resource_gold), std.gold, sc.gold, cr.gold, sum.gold)
+                ResourceMatrixRow(R.drawable.road_elixir, stringResource(R.string.resource_elixir), std.elixir, sc.elixir, cr.elixir, sum.elixir)
+                ResourceMatrixRow(R.drawable.road_gold, stringResource(R.string.status_res_mixed), std.goldOrElixir, 0L, 0L, sum.goldOrElixir)
+                ResourceMatrixRow(R.drawable.road_dark_elixir, stringResource(R.string.resource_dark_elixir), std.darkElixir, sc.darkElixir, cr.darkElixir, sum.darkElixir)
+                ResourceMatrixRow(R.drawable.road_gem, stringResource(R.string.status_res_gems), road.helpers.gems, 0L, 0L, sum.gems)
+                if (road.equipment.shinyOre + road.equipment.glowyOre + road.equipment.starryOre > 0L) {
+                    HorizontalDivider(color = pal.barTrackRim.copy(alpha = 0.45f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.road_equipment),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        RoadOreChips(road.equipment)
+                    }
+                }
             }
         }
     }
@@ -367,16 +377,109 @@ private fun StatusCategoryRow(
 }
 
 @Composable
-private fun ResourceMatrixRow(label: String, c1: String, c2: String, c3: String, c4: String, header: Boolean = false) {
+private fun ResourceMatrixRow(
+    iconRes: Int?,
+    label: String,
+    v1: Long,
+    v2: Long,
+    v3: Long,
+    v4: Long,
+) {
+    ResourceMatrixRow(
+        iconRes = iconRes,
+        label = label,
+        c1 = if (v1 > 0L) compact(v1) else "—",
+        c2 = if (v2 > 0L) compact(v2) else "—",
+        c3 = if (v3 > 0L) compact(v3) else "—",
+        c4 = if (v4 > 0L) compact(v4) else "—",
+        header = false,
+        muted1 = v1 <= 0L,
+        muted2 = v2 <= 0L,
+        muted3 = v3 <= 0L,
+        muted4 = v4 <= 0L,
+    )
+}
+
+@Composable
+private fun ResourceMatrixRow(
+    iconRes: Int?,
+    label: String,
+    c1: String,
+    c2: String,
+    c3: String,
+    c4: String,
+    header: Boolean = false,
+    muted1: Boolean = false,
+    muted2: Boolean = false,
+    muted3: Boolean = false,
+    muted4: Boolean = false,
+) {
     val pal = LocalChiefPalette.current
-    val style = if (header) MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodySmall
+    val baseStyle = (if (header) MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodySmall)
+        .copy(fontSize = 11.sp, fontFeatureSettings = "tnum")
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
     val colColor = if (header) pal.accentLight else MaterialTheme.colorScheme.onSurface
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = style, color = colColor, modifier = Modifier.width(96.dp), maxLines = 1)
-        Text(c1, style = style, color = colColor, modifier = Modifier.width(68.dp), textAlign = TextAlign.End, maxLines = 1)
-        Text(c2, style = style, color = colColor, modifier = Modifier.width(74.dp), textAlign = TextAlign.End, maxLines = 1)
-        Text(c3, style = style, color = colColor, modifier = Modifier.width(74.dp), textAlign = TextAlign.End, maxLines = 1)
-        Text(c4, style = style.copy(fontWeight = FontWeight.Bold), color = if (header) pal.accentLight else TavernGoldLight, modifier = Modifier.width(76.dp), textAlign = TextAlign.End, maxLines = 1)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1.35f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (iconRes != null) {
+                Image(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(14.dp))
+            }
+            Text(
+                text = label,
+                style = baseStyle,
+                color = colColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = c1,
+            style = baseStyle,
+            color = if (muted1) mutedColor else colColor,
+            modifier = Modifier.weight(0.95f),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Text(
+            text = c2,
+            style = baseStyle,
+            color = if (muted2) mutedColor else colColor,
+            modifier = Modifier.weight(0.85f),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Text(
+            text = c3,
+            style = baseStyle,
+            color = if (muted3) mutedColor else colColor,
+            modifier = Modifier.weight(0.90f),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Text(
+            text = c4,
+            style = baseStyle.copy(fontWeight = FontWeight.Bold),
+            color = when {
+                header -> pal.accentLight
+                muted4 -> mutedColor
+                else -> TavernGoldLight
+            },
+            modifier = Modifier.weight(1.05f),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

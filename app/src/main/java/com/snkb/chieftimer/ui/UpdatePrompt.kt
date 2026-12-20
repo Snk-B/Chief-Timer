@@ -94,7 +94,11 @@ fun UpdatePrompt() {
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
                 if (info.notes.isNotBlank()) {
-                    MarkdownNotesView(info.notes, modifier = Modifier.padding(bottom = 8.dp))
+                    val lang = com.snkb.chieftimer.locale.LanguageManager.targetLocale(context).language
+                    val localizedNotes = remember(info.notes, lang) {
+                        com.snkb.chieftimer.update.WhatsNew.localizeBody(info.notes, lang)
+                    }
+                    MarkdownNotesView(localizedNotes, modifier = Modifier.padding(bottom = 8.dp))
                 }
                 progress?.let {
                     LinearProgressIndicator(

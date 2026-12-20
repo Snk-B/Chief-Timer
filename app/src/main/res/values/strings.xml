@@ -1215,4 +1215,6 @@
     <string name="next_stack_widget_desc">Switch between each account\'s next finishing upgrade in one compact widget.</string>
     <string name="next_stack_accounts_hint">Accounts &amp; order</string>
     <string name="next_stack_choose">Choose</string>
+    <string name="status_col_crafted_short">Crafted</string>
+    <string name="whats_new_local_body">**Chief Timer v4.5.1**\n\n### What\'s New\n- **Multilingual What\'s New:** Release notes in **What\'s new** and update dialogs now follow the app language (English, Português, हिन्दी, Русский), with offline fallback.\n- **Resource Totals Fix:** Fixed the blank **Resource Totals** card in the **Status** tab with responsive full-width columns, resource icons, and equipment ore totals.\n- **Next Up Stack Widget:** Compact resizable (`3×1`) widget to cycle between each account\'s next finishing upgrade.\n- **Frosted &amp; Liquid Glass Widgets:** Adaptive light/dark glass themes across every widget with optional real wallpaper blur.\n- **Scrollable Clan War Widget &amp; Expandable War Card:** Full attack/defense lists inside the Clash tab and a scrollable war widget.\n- **12-Step Animated Clock &amp; Fixes:** Animated clock hand on running upgrades, Builder Base walls, late-unlock BB troop/Battle Copter level fix, B.O.B. green ticks, and Winter Village extended to Dec 20–31.</string>
 </resources>

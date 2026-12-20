@@ -2,11 +2,14 @@ package com.snkb.chieftimer.update
 
 import android.content.Context
 import androidx.core.content.pm.PackageInfoCompat
+import com.snkb.chieftimer.R
+import com.snkb.chieftimer.locale.LanguageManager
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -50,15 +53,55 @@ object WhatsNew {
         prefs(c).edit().putLong("seen_code_long", code(c)).apply()
     }
 
-    /** The notes, or null when they could not be fetched (no network, GitHub busy). */
+    private val DETAILS_LANG_REGEX = Regex(
+        """<details>.*?</details>""",
+        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+    )
+
+    private fun normalizeLang(tag: String): String =
+        tag.lowercase(Locale.ROOT).substringBefore('-').substringBefore('_')
+
+    private fun extractLangSection(body: String, lang: String): String? {
+        val pattern = Regex(
+            """<!--\s*lang:${Regex.escape(lang)}\s*-->(.*?)<!--\s*/lang:${Regex.escape(lang)}\s*-->""",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+        )
+        return pattern.find(body)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** Picks the matching `<!-- lang:xx -->` block from GitHub release notes, stripping `<details>` wrappers cleanly. */
+    fun localizeBody(body: String, langTag: String): String {
+        val lang = normalizeLang(langTag)
+        extractLangSection(body, lang)?.let { return it }
+        extractLangSection(body, "en")?.let { return it }
+        if (body.contains("<!-- lang:", ignoreCase = true)) {
+            return DETAILS_LANG_REGEX.replace(body) { m ->
+                if (m.value.contains("<!-- lang:", ignoreCase = true)) "" else m.value
+            }.trim()
+        }
+        return body.trim()
+    }
+
+    /** The notes localized to the active app language, falling back to bundled release notes when offline or untranslated. */
     suspend fun fetch(c: Context): Notes? = withContext(Dispatchers.IO) {
         val installed = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull().orEmpty()
+        val lang = normalizeLang(LanguageManager.targetLocale(c).language)
+        val lctx = LanguageManager.wrap(c)
+        val localBody = runCatching { lctx.getString(R.string.whats_new_local_body).trim() }.getOrDefault("")
         val paths = if (installed.isBlank()) listOf("latest") else listOf("tags/v$installed", "latest")
         for (path in paths) {
             val notes = runCatching { parse(get("$API/$path")) }.getOrNull()
-            if (notes != null) return@withContext notes
+            if (notes != null) {
+                val hasExactLang = extractLangSection(notes.body, lang) != null
+                val chosenBody = when {
+                    hasExactLang -> extractLangSection(notes.body, lang)!!
+                    lang != "en" && notes.version == installed && localBody.isNotBlank() -> localBody
+                    else -> localizeBody(notes.body, lang)
+                }
+                return@withContext notes.copy(body = chosenBody)
+            }
         }
-        null
+        if (localBody.isNotBlank()) Notes(tag = "v$installed", version = installed, date = "", body = localBody) else null
     }
 
     internal fun parse(json: String): Notes? {
