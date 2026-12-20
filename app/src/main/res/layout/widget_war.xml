@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -7,6 +7,14 @@
     android:forceDarkAllowed="false"
     android:padding="4dp"
     tools:targetApi="29">
+
+    <ImageView
+        android:id="@+id/glass_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/panel"
@@ -83,171 +91,42 @@
 
         <TextView
             android:id="@+id/empty"
-            style="@style/WidgetText"
+            style="@style/WidgetSmallSans"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
             android:gravity="center"
             android:padding="12dp"
-            android:textColor="#FFFFFF"
-            android:textSize="13dp"
+            android:textColor="#E6D8C3"
+            android:textSize="12dp"
             android:visibility="gone" />
 
-        <LinearLayout
-            android:id="@+id/body"
+        <ListView
+            android:id="@+id/war_list"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:orientation="vertical"
-            android:paddingStart="7dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="7dp"
-            android:paddingBottom="5dp">
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:paddingStart="8dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="4dp"
+            android:scrollbars="none" />
 
-            <!-- Scoreboard -->
-            <LinearLayout
-                android:id="@+id/war_score_box"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/row_slot_tavern"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="8dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="6dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/war_us_name"
-                        style="@style/WidgetText.Name"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:singleLine="true"
-                        android:textColor="#FFFFFF"
-                        android:textSize="12.5dp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/war_us_pct"
-                        style="@style/WidgetSmallSans"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:textColor="#E6D8C3"
-                        android:textSize="10.5dp" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/war_score"
-                    style="@style/WidgetText"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_marginEnd="6dp"
-                    android:fontFamily="@font/lilita_one"
-                    android:shadowColor="#E6000000"
-                    android:shadowDy="1.5"
-                    android:shadowRadius="2"
-                    android:textColor="#FFD863"
-                    android:textSize="18dp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="end"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/war_them_name"
-                        style="@style/WidgetText.Name"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:gravity="end"
-                        android:singleLine="true"
-                        android:textColor="#FFFFFF"
-                        android:textSize="12.5dp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/war_them_pct"
-                        style="@style/WidgetSmallSans"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="end"
-                        android:textColor="#E6D8C3"
-                        android:textSize="10.5dp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- Stat pills -->
-            <LinearLayout
-                android:id="@+id/war_chips"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/war_my_attacks"
-                    style="@style/WidgetSmallSans"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/pill_off_tavern"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp"
-                    android:singleLine="true"
-                    android:textColor="#FFFFFF"
-                    android:textSize="10.5dp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/war_clan_attacks"
-                    style="@style/WidgetSmallSans"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:background="@drawable/pill_off_tavern"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp"
-                    android:singleLine="true"
-                    android:textColor="#E6D8C3"
-                    android:textSize="10.5dp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/war_attacks_list"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginTop="5dp"
-                android:layout_weight="1"
-                android:orientation="vertical" />
-
-            <TextView
-                android:id="@+id/footer"
-                style="@style/WidgetSmallSans"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:ellipsize="end"
-                android:gravity="end"
-                android:singleLine="true"
-                android:textColor="#B8AB98"
-                android:textSize="9.5dp" />
-        </LinearLayout>
+        <TextView
+            android:id="@+id/footer"
+            style="@style/WidgetSmallSans"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="end"
+            android:paddingStart="10dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="6dp"
+            android:singleLine="true"
+            android:textColor="#CFD6E4"
+            android:textSize="9.5dp" />
     </LinearLayout>
 </FrameLayout>

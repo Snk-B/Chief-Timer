@@ -251,4 +251,22 @@ class RoadToMaxTest {
         assertEquals(0, RoadToMaxCalc.effectiveHomeCount(1000009, 19, 9, withFirecrackers))
         assertEquals(0, RoadToMaxCalc.effectiveHomeCount(1000067, 19, 2, withFirecrackers))
     }
+
+    @Test fun builderBaseWallAndLateUnlockTroopsAreTracked() {
+        val d = MaxData.fromJson(
+            """{"maxTh":19,"items":{
+              "1000033":{"k":"B","c":"w","n":[0,10,20],"l":[[0,0,4,2],[0,2000,4,3],[0,10000,4,4]],"nm":"Wall"},
+              "4000070":{"k":"S","c":"a","n":null,"l":[[0,0,5,7],[0,0,5,7],[0,0,5,7],[1000,500000,5,7],[2000,800000,5,8]],"nm":"Hog Glider"}
+            }}""",
+        )
+        val e = export(12, mapOf(1000034 to listOf(8), 1000033 to listOf(1, 2), 4000070 to listOf(3)))
+        val bb = RoadToMaxCalc.computeBuilderBase(d, e)!!
+        assertEquals(1, bb.items.count { it.group == 'w' && it.id == 1000033 })
+        assertTrue(bb.walls.builderGold > 0L)
+        assertTrue(bb.starLab.seconds > 0L)
+        val hog = bb.items.single { it.id == 4000070 }
+        assertEquals(5, hog.maxLevel)
+        assertEquals(listOf(3), hog.levels)
+        assertEquals(2, hog.levelsLeft)
+    }
 }

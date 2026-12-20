@@ -157,7 +157,7 @@ object RoadWidgetUpdater {
             val font = com.snkb.chieftimer.ui.theme.AppFontStore.get(app)
             val widgetFont = com.snkb.chieftimer.ui.theme.AppFontStore.widgetUsesAppFont(app)
             val winter = WinterVillageGate.active(app)
-            val signature = Objects.hash(road, bbRoad, wantBb, bbBuilders, theme, pal.gold, pal.sub, widthDp >= WIDE_DP, tag, name, builders, multi, townHallTheme, font, widgetFont, winter, Locale.getDefault())
+            val signature = Objects.hash(road, bbRoad, wantBb, bbBuilders, theme, pal.gold, pal.sub, widthDp >= WIDE_DP, tag, name, builders, multi, townHallTheme, font, widgetFont, winter, WidgetGlass.stamp(app, id, theme), Locale.getDefault())
             if (!force && lastDrawn[id] == signature) continue
             runCatching {
                 val views = if (bbRoad != null) {
@@ -189,7 +189,7 @@ object RoadWidgetUpdater {
         val density = context.resources.displayMetrics.density
         val iconPx = (26 * density).toInt() * 2
         val rv = RemoteViews(context.packageName, R.layout.widget_road)
-        rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
+        WidgetGlass.panel(context, rv, appWidgetId, t.panel)
         rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
         rv.setTextColor(R.id.who, t.text)
         rv.setTextColor(R.id.empty, t.text)
@@ -285,7 +285,7 @@ object RoadWidgetUpdater {
         val density = context.resources.displayMetrics.density
         val iconPx = (26 * density).toInt() * 2
         val rv = RemoteViews(context.packageName, R.layout.widget_road)
-        rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
+        WidgetGlass.panel(context, rv, appWidgetId, t.panel)
         rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
         rv.setTextColor(R.id.who, t.text)
         rv.setTextColor(R.id.empty, t.text)
@@ -556,7 +556,9 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                                             selectedTheme = key
                                         },
                                         includeWinter = WinterVillageGate.active(context),
+                                        includeFrost = true,
                                     )
+                                    GlassSetup(appWidgetId, selectedTheme)
                                 }
                             }
                         }

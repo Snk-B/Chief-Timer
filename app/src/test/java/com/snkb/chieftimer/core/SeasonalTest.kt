@@ -13,16 +13,17 @@ import org.junit.Test
 
 class SeasonalTest {
     @Test
-    fun winterVillageWindowMatchesDec20To26() {
+    fun winterVillageWindowMatchesDec20To31() {
         assertFalse(WinterVillage.inWindow(LocalDateTime.of(2026, 12, 19, 23, 59)))
         assertTrue(WinterVillage.inWindow(LocalDateTime.of(2026, 12, 20, 0, 0)))
         assertTrue(WinterVillage.inWindow(LocalDateTime.of(2026, 12, 26, 23, 59)))
-        assertFalse(WinterVillage.inWindow(LocalDateTime.of(2026, 12, 27, 0, 0)))
+        assertTrue(WinterVillage.inWindow(LocalDateTime.of(2026, 12, 31, 23, 59)))
+        assertFalse(WinterVillage.inWindow(LocalDateTime.of(2027, 1, 1, 0, 0)))
 
         val zone = ZoneId.of("UTC")
         val inside = ZonedDateTime.of(2026, 12, 22, 12, 0, 0, 0, zone)
-        assertEquals(ZonedDateTime.of(2026, 12, 27, 0, 0, 0, 0, zone), WinterVillage.closesAt(inside))
-        assertNull(WinterVillage.closesAt(ZonedDateTime.of(2026, 12, 27, 0, 0, 0, 0, zone)))
+        assertEquals(ZonedDateTime.of(2027, 1, 1, 0, 0, 0, 0, zone), WinterVillage.closesAt(inside))
+        assertNull(WinterVillage.closesAt(ZonedDateTime.of(2027, 1, 1, 0, 0, 0, 0, zone)))
     }
 
     @Test

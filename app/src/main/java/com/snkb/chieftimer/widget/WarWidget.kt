@@ -8,9 +8,13 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.RemoteViewsService
+import com.snkb.chieftimer.core.WarWidgetLogic
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -124,13 +128,180 @@ object WarWidgetUpdater {
             val view = WarView.build(displayName, cache, hasKey, now)
             val opts = manager.getAppWidgetOptions(id)
             runCatching {
-                manager.updateAppWidget(
-                    id,
-                    render(app, renderer, view, accounts.size > 1, theme, tag, opts, id, now),
-                )
+                val rv = render(app, renderer, view, accounts.size > 1, theme, tag, opts, id, now)
+                manager.updateAppWidget(id, rv)
+                if (view.stats != null && Build.VERSION.SDK_INT < 36) {
+                    manager.notifyAppWidgetViewDataChanged(id, R.id.war_list)
+                }
             }
         }
         return widgetIds.size
+    }
+
+    internal suspend fun buildListItems(context: Context, appWidgetId: Int): List<RemoteViews> {
+        val app = context.applicationContext
+        val repo = StateRepository(app)
+        val accounts = repo.accounts.first()
+        val hasKey = OnlinePrefsStore.hasApiKey(app)
+        val store = OnlinePrefsStore.load(app)
+        val now = System.currentTimeMillis() / 1000
+        val tag = repo.getWidgetAccount(appWidgetId) ?: repo.selectedAccountTag.first() ?: accounts.firstOrNull()?.tag
+        val acct = tag?.let { repo.getAccountSettings(it) } ?: AccountSettings()
+        val displayName = accounts.firstOrNull { it.tag == tag }?.displayName ?: acct.playerName?.ifBlank { null } ?: tag ?: ""
+        val theme = repo.getWidgetTheme(appWidgetId)
+        val view = WarView.build(displayName, store.of(tag), hasKey, now)
+        val stats = view.stats ?: return emptyList()
+        val ctx = LanguageManager.wrap(app)
+        return buildItems(app, ctx, stats, WidgetRenderer(app).palette(theme))
+    }
+
+    private fun buildItems(
+        context: Context,
+        ctx: Context,
+        stats: WarView.Stats,
+        t: WidgetRenderer.Palette,
+    ): List<RemoteViews> {
+        val info = WarWidgetLogic.build(stats)
+        val density = context.resources.displayMetrics.density
+        val items = mutableListOf<RemoteViews>()
+        val isGlass = t.panel == R.drawable.widget_panel_frost || t.panel == R.drawable.widget_panel_liquid
+        val trackColor = if (isGlass) 0x33000000 else 0xFF2B241E.toInt()
+        val ourColor = 0xFF4FC3F7.toInt()
+        val theirColor = 0xFFEF5350.toInt()
+
+        // 1. Scoreboard + proportional star share bar
+        items += RemoteViews(context.packageName, R.layout.widget_war_i_score).apply {
+            setTextViewText(R.id.score_a, "${stats.us.stars}")
+            setTextColor(R.id.score_a, if (stats.leading) t.gold else t.text)
+            setTextViewText(R.id.score_b, "${stats.them.stars}")
+            setTextColor(R.id.score_b, t.text)
+            setTextViewText(R.id.sub, "${stats.us.name} (${stats.us.destructionText})  vs  ${stats.them.name} (${stats.them.destructionText})")
+            setTextColor(R.id.sub, t.sub)
+            setImageViewBitmap(
+                R.id.star_bar,
+                WarWidgetBars.split((240 * density).toInt(), (5 * density).toInt(), info.starShare, ourColor, theirColor, trackColor),
+            )
+            setOnClickFillInIntent(R.id.item, Intent())
+        }
+
+        // 2. Clan Attacks vs Defenses side by side
+        items += RemoteViews(context.packageName, R.layout.widget_war_i_clan).apply {
+            setInt(R.id.att_tile, "setBackgroundResource", t.rowSlot)
+            setInt(R.id.def_tile, "setBackgroundResource", t.rowSlot)
+            setImageViewResource(R.id.att_icon, R.drawable.game_sword)
+            setViewVisibility(R.id.att_icon, View.VISIBLE)
+            setTextViewText(R.id.att_label, ctx.getString(R.string.war_details_ours))
+            setTextColor(R.id.att_label, t.sub)
+            setTextViewText(R.id.att_value, "${info.ourUsed}/${info.ourTotal}")
+            setTextColor(R.id.att_value, t.text)
+            val attFrac = if (info.ourTotal > 0) info.ourUsed.toFloat() / info.ourTotal else 0f
+            setImageViewBitmap(R.id.att_bar, WarWidgetBars.fill((110 * density).toInt(), (4 * density).toInt(), attFrac, ourColor, trackColor))
+
+            setImageViewResource(R.id.def_icon, R.drawable.game_shield)
+            setViewVisibility(R.id.def_icon, View.VISIBLE)
+            setTextViewText(R.id.def_label, ctx.getString(R.string.war_details_theirs))
+            setTextColor(R.id.def_label, t.sub)
+            setTextViewText(R.id.def_value, "${info.theirUsed}/${info.theirTotal}")
+            setTextColor(R.id.def_value, t.text)
+            val defFrac = if (info.theirTotal > 0) info.theirUsed.toFloat() / info.theirTotal else 0f
+            setImageViewBitmap(R.id.def_bar, WarWidgetBars.fill((110 * density).toInt(), (4 * density).toInt(), defFrac, theirColor, trackColor))
+            setOnClickFillInIntent(R.id.item, Intent())
+        }
+
+        // 3. Your attacks
+        if (info.hasMe) {
+            items += RemoteViews(context.packageName, R.layout.widget_war_i_attack).apply {
+                setInt(R.id.a1_tile, "setBackgroundResource", t.rowSlot)
+                setInt(R.id.a2_tile, "setBackgroundResource", t.rowSlot)
+                setTextViewText(R.id.a_title, ctx.getString(R.string.war_widget_your_attacks))
+                setTextColor(R.id.a_title, t.sub)
+                setTextViewText(R.id.a_left, "${info.myUsed}/${info.myAllowed}")
+                setTextColor(R.id.a_left, if (info.myLeft > 0) t.gold else t.sub)
+
+                val a1 = info.myAttacks.getOrNull(0)
+                setTextViewText(R.id.a1_label, "#1")
+                setTextColor(R.id.a1_label, t.sub)
+                if (a1 != null) {
+                    setViewVisibility(R.id.a1_vals, View.VISIBLE)
+                    setViewVisibility(R.id.a1_none, View.GONE)
+                    setTextViewText(R.id.a1_stars, "${a1.stars}")
+                    setTextColor(R.id.a1_stars, t.gold)
+                    setTextViewText(R.id.a1_pct, a1.destructionText)
+                    setTextColor(R.id.a1_pct, t.text)
+                } else {
+                    setViewVisibility(R.id.a1_vals, View.GONE)
+                    setViewVisibility(R.id.a1_none, View.VISIBLE)
+                    setTextViewText(R.id.a1_none, "—")
+                    setTextColor(R.id.a1_none, t.sub)
+                }
+
+                if (info.myAllowed >= 2) {
+                    setViewVisibility(R.id.a_gap, View.VISIBLE)
+                    setViewVisibility(R.id.a2_tile, View.VISIBLE)
+                    val a2 = info.myAttacks.getOrNull(1)
+                    setTextViewText(R.id.a2_label, "#2")
+                    setTextColor(R.id.a2_label, t.sub)
+                    if (a2 != null) {
+                        setViewVisibility(R.id.a2_vals, View.VISIBLE)
+                        setViewVisibility(R.id.a2_none, View.GONE)
+                        setTextViewText(R.id.a2_stars, "${a2.stars}")
+                        setTextColor(R.id.a2_stars, t.gold)
+                        setTextViewText(R.id.a2_pct, a2.destructionText)
+                        setTextColor(R.id.a2_pct, t.text)
+                    } else {
+                        setViewVisibility(R.id.a2_vals, View.GONE)
+                        setViewVisibility(R.id.a2_none, View.VISIBLE)
+                        setTextViewText(R.id.a2_none, "—")
+                        setTextColor(R.id.a2_none, t.sub)
+                    }
+                } else {
+                    setViewVisibility(R.id.a_gap, View.GONE)
+                    setViewVisibility(R.id.a2_tile, View.GONE)
+                }
+                setOnClickFillInIntent(R.id.item, Intent())
+            }
+        }
+
+        // 4. Clan mates with attacks left
+        if (info.unused.isNotEmpty()) {
+            items += RemoteViews(context.packageName, R.layout.widget_war_i_label).apply {
+                setTextViewText(R.id.lbl, ctx.getString(R.string.war_widget_attacks_left, info.unused.size))
+                setTextColor(R.id.lbl, t.gold)
+            }
+            items += RemoteViews(context.packageName, R.layout.widget_war_i_text).apply {
+                setTextViewText(R.id.t, WarWidgetLogic.unusedLine(info.unused, show = 6))
+                setTextColor(R.id.t, t.sub)
+            }
+        }
+
+        // 5. Recent war attacks log (ours + defenses)
+        if (info.others.isNotEmpty()) {
+            items += RemoteViews(context.packageName, R.layout.widget_war_i_label).apply {
+                setTextViewText(R.id.lbl, ctx.getString(R.string.war_widget_recent_attacks))
+                setTextColor(R.id.lbl, t.sub)
+            }
+            for (atk in info.others) {
+                items += RemoteViews(context.packageName, R.layout.widget_war_i_log).apply {
+                    setInt(R.id.l_row, "setBackgroundResource", t.rowSlot)
+                    setImageViewResource(R.id.l_icon, if (atk.ours) R.drawable.game_sword else R.drawable.game_shield)
+                    setTextViewText(R.id.l_text, "${atk.attacker} → ${atk.defender.ifBlank { "?" }}")
+                    setTextColor(R.id.l_text, t.text)
+                    val sIds = intArrayOf(R.id.l_s1, R.id.l_s2, R.id.l_s3)
+                    sIds.forEachIndexed { idx, sid ->
+                        if (idx < atk.stars.coerceIn(0, 3)) {
+                            setImageViewResource(sid, R.drawable.game_war_star)
+                            setViewVisibility(sid, View.VISIBLE)
+                        } else {
+                            setViewVisibility(sid, View.INVISIBLE)
+                        }
+                    }
+                    setTextViewText(R.id.l_pct, atk.destructionText)
+                    setTextColor(R.id.l_pct, if (atk.ours) t.gold else t.sub)
+                    setOnClickFillInIntent(R.id.item, Intent())
+                }
+            }
+        }
+        return items
     }
 
     private fun render(
@@ -146,15 +317,11 @@ object WarWidgetUpdater {
     ): RemoteViews {
         val ctx = LanguageManager.wrap(context)
         val t = renderer.palette(theme)
-        val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160)
         val rv = RemoteViews(context.packageName, R.layout.widget_war)
 
-        rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
+        WidgetGlass.panel(context, rv, appWidgetId, t.panel)
         rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
         rv.setInt(R.id.sync_button, "setBackgroundResource", t.syncButton)
-        rv.setInt(R.id.war_score_box, "setBackgroundResource", t.rowSlot)
-        rv.setInt(R.id.war_my_attacks, "setBackgroundResource", t.pillOff)
-        rv.setInt(R.id.war_clan_attacks, "setBackgroundResource", t.pillOff)
         rv.setInt(R.id.war_state, "setBackgroundResource", t.pillOff)
 
         val headerTitle = view.name.ifBlank { ctx.getString(R.string.war_widget_title) }
@@ -170,17 +337,17 @@ object WarWidgetUpdater {
             heightDp = 20f,
         )
 
+        val openOnlineIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_OPEN_PAGE, MainActivity.PAGE_ONLINE)
+            if (!tag.isNullOrBlank()) putExtra(MainActivity.EXTRA_SELECT_TAG, tag)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
         val openOnlinePi = PendingIntent.getActivity(
             context,
             appWidgetId + 50_000,
-            Intent(context, MainActivity::class.java).apply {
-                putExtra(MainActivity.EXTRA_OPEN_PAGE, MainActivity.PAGE_ONLINE)
-                if (!tag.isNullOrBlank()) putExtra(MainActivity.EXTRA_SELECT_TAG, tag)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
+            openOnlineIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        rv.setOnClickPendingIntent(R.id.body, openOnlinePi)
         rv.setOnClickPendingIntent(R.id.empty, openOnlinePi)
 
         if (multiAccount) {
@@ -215,58 +382,35 @@ object WarWidgetUpdater {
         val stats = view.stats
         if (stats == null) {
             rv.setViewVisibility(R.id.war_state, View.GONE)
-            rv.setViewVisibility(R.id.body, View.GONE)
+            rv.setViewVisibility(R.id.war_list, View.GONE)
             rv.setViewVisibility(R.id.empty, View.VISIBLE)
             rv.setTextViewText(R.id.empty, localizeWarMessage(ctx, view.message))
             rv.setTextColor(R.id.empty, t.sub)
+            rv.setTextViewText(R.id.footer, view.footer)
+            rv.setTextColor(R.id.footer, t.sub)
             return rv
         }
 
         rv.setViewVisibility(R.id.empty, View.GONE)
-        rv.setViewVisibility(R.id.body, View.VISIBLE)
+        rv.setViewVisibility(R.id.war_list, View.VISIBLE)
         rv.setViewVisibility(R.id.war_state, View.VISIBLE)
         rv.setTextViewText(R.id.war_state, stats.shortState(now))
         rv.setTextColor(R.id.war_state, t.gold)
 
-        rv.setTextViewText(R.id.war_us_name, stats.us.name)
-        rv.setTextColor(R.id.war_us_name, t.text)
-        rv.setTextViewText(R.id.war_us_pct, stats.us.destructionText)
-        rv.setTextColor(R.id.war_us_pct, t.sub)
+        val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
+        val templatePi = PendingIntent.getActivity(context, appWidgetId + 55_000, openOnlineIntent, piFlags)
+        rv.setPendingIntentTemplate(R.id.war_list, templatePi)
 
-        rv.setTextViewText(R.id.war_score, stats.scoreText)
-        rv.setTextColor(R.id.war_score, if (stats.leading) t.gold else t.text)
-
-        rv.setTextViewText(R.id.war_them_name, stats.them.name)
-        rv.setTextColor(R.id.war_them_name, t.text)
-        rv.setTextViewText(R.id.war_them_pct, stats.them.destructionText)
-        rv.setTextColor(R.id.war_them_pct, t.sub)
-
-        rv.setTextViewText(R.id.war_my_attacks, stats.myAttacksText)
-        rv.setTextColor(R.id.war_my_attacks, if (stats.myAttacksLeft > 0) t.gold else t.text)
-        rv.setTextViewText(R.id.war_clan_attacks, stats.clanAttacksText)
-        rv.setTextColor(R.id.war_clan_attacks, t.sub)
-
-        rv.removeAllViews(R.id.war_attacks_list)
-        val maxRows = when {
-            minHeightDp >= 250 -> 6
-            minHeightDp >= 185 -> 3
-            else -> 0
-        }
-        val shownAttacks = stats.attacks.take(maxRows)
-        if (shownAttacks.isEmpty()) {
-            rv.setViewVisibility(R.id.war_attacks_list, View.GONE)
+        if (Build.VERSION.SDK_INT >= 36) {
+            val rows = buildItems(context, ctx, stats, t)
+            val col = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(6).setHasStableIds(false)
+            rows.forEachIndexed { idx, row -> col.addItem(idx.toLong(), row) }
+            rv.setRemoteAdapter(R.id.war_list, col.build())
         } else {
-            rv.setViewVisibility(R.id.war_attacks_list, View.VISIBLE)
-            for (atk in shownAttacks) {
-                val row = RemoteViews(context.packageName, R.layout.widget_war_attack_row)
-                row.setInt(R.id.war_atk_row, "setBackgroundResource", t.rowSlot)
-                val prefix = if (atk.ours) "⚔ " else "🛡 "
-                row.setTextViewText(R.id.war_atk_names, "$prefix${atk.attacker} → ${atk.defender}")
-                row.setTextColor(R.id.war_atk_names, t.text)
-                row.setTextViewText(R.id.war_atk_res, "${"★".repeat(atk.stars.coerceIn(0, 3))} ${atk.destructionText}")
-                row.setTextColor(R.id.war_atk_res, if (atk.ours) t.gold else t.sub)
-                rv.addView(R.id.war_attacks_list, row)
-            }
+            val svc = Intent(context, WarListService::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+            rv.setRemoteAdapter(R.id.war_list, svc)
         }
 
         val footerText = listOfNotNull(
@@ -389,7 +533,9 @@ private fun WarWidgetConfigScreen(
                         selectedTheme = theme,
                         onSelect = { theme = it },
                         includeWinter = winterActive,
+                        includeFrost = true,
                     )
+                    GlassSetup(appWidgetId, theme)
                 }
                 if (accounts.size > 1) {
                     item {
@@ -456,5 +602,28 @@ private fun WarWidgetConfigScreen(
                 }
             }
         }
+    }
+}
+
+class WarListService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        return Factory(applicationContext, id)
+    }
+
+    private class Factory(private val context: Context, private val id: Int) : RemoteViewsFactory {
+        private var rows: List<RemoteViews> = emptyList()
+        override fun onCreate() {}
+        override fun onDestroy() { rows = emptyList() }
+        override fun onDataSetChanged() {
+            rows = runCatching { kotlinx.coroutines.runBlocking { WarWidgetUpdater.buildListItems(context, id) } }
+                .getOrNull().orEmpty()
+        }
+        override fun getCount(): Int = rows.size
+        override fun getViewAt(position: Int): RemoteViews? = rows.getOrNull(position)
+        override fun getLoadingView(): RemoteViews? = null
+        override fun getViewTypeCount(): Int = 6
+        override fun getItemId(position: Int): Long = position.toLong()
+        override fun hasStableIds(): Boolean = false
     }
 }

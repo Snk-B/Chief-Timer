@@ -129,7 +129,7 @@ object OverviewWidgetUpdater {
 
         for (id in ids) {
             val rv = RemoteViews(app.packageName, R.layout.widget_overview)
-            rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
+            WidgetGlass.panel(app, rv, id, t.panel)
             rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
             rv.setTextViewText(R.id.who, ctx.getString(R.string.overview_widget_title))
             rv.setTextColor(R.id.who, t.text)

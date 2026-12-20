@@ -249,6 +249,7 @@ fun ChiefTimerContent(
     }
 
     UpdatePrompt()
+    WhatsNewPrompt(blocked = !quickSetupDone || suppressPermThisSession)
     PermissionPrompt(enabled = quickSetupDone && !suppressPermThisSession)
     EventsAutoRefresh()
     GameDataAutoRefresh()

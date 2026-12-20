@@ -114,6 +114,7 @@ data class WarView(
         val seasonStars: Int?,
         val seasonMax: Int? = null,
         val attacks: List<AttackLine>,
+        val unusedMembers: List<String> = emptyList(),
     ) {
         val myAttacksLeft: Int get() = if (inLineup && phase != Phase.ENDED) (attacksPerMember - myAttacks.size).coerceAtLeast(0) else 0
         val clanAttacksLeft: Int get() = if (phase == Phase.ENDED) 0 else (teamSize * attacksPerMember - us.attacksUsed).coerceAtLeast(0)
@@ -257,6 +258,13 @@ data class WarView(
                     .map { AttackLine(true, mine!!.name, nameOf(it.defenderTag), it.stars, it.destructionPercentage, it.order) },
                 seasonStars = seasonStars,
                 attacks = attacks,
+                unusedMembers = if (phase == Phase.IN_WAR) {
+                    val allowed = w.attacksPerMember ?: 1
+                    us.members
+                        .filter { it.attacks.size < allowed && it.name.isNotBlank() }
+                        .sortedBy { it.mapPosition }
+                        .map { it.name }
+                } else emptyList(),
             )
         }
     }

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!-- Taverna Clash Scrolling Widget: 9-patch frame with 3D metal corner brackets + curved 9-patch wood/obsidian header -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -8,6 +8,14 @@
     android:padding="4dp"
     android:background="@android:color/transparent"
     tools:targetApi="29">
+    <ImageView
+        android:id="@+id/glass_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:visibility="gone"
+        android:importantForAccessibility="no" />
+
 
     <LinearLayout
         android:id="@+id/panel"

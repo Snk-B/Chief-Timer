@@ -492,7 +492,7 @@ object RoadmapWidgetUpdater {
         val density = context.resources.displayMetrics.density
         val iconPx = (24 * density * 2).toInt()
         val rv = RemoteViews(context.packageName, R.layout.widget_roadmap)
-        rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
+        WidgetGlass.panel(context, rv, appWidgetId, t.panel)
         rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
         rv.setTextColor(R.id.who, t.text)
         rv.setTextColor(R.id.empty, t.text)
@@ -751,7 +751,9 @@ class RoadmapWidgetConfigActivity : ComponentActivity() {
                                             selectedTheme = key
                                         },
                                         includeWinter = WinterVillageGate.active(context),
+                                        includeFrost = true,
                                     )
+                                    GlassSetup(appWidgetId, selectedTheme)
                                 }
                             }
                         }

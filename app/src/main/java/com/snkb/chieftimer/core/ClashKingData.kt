@@ -43,9 +43,9 @@ object ClashKingData {
         "Gold" to 0, "Elixir" to 1, "Dark Elixir" to 2, "Gold or Elixir" to 3, "Builder Gold" to 4, "Builder Elixir" to 5,
     )
     private const val BUILDER_HALL = 1000034L
-    private val BB_CATEGORY = mapOf("Defense" to "d", "Army" to "a", "Resource" to "r", "BB Builder Hall" to "p")
-    /** Builder Base: Wall and B.O.T.O's Shack are left out. */
-    private val BB_SKIP_IDS = setOf(1000033L, 1000047L)
+    private val BB_CATEGORY = mapOf("Defense" to "d", "Army" to "a", "Resource" to "r", "BB Builder Hall" to "p", "Wall" to "w")
+    /** Builder Base: B.O.T.O's Shack is left out; the Wall is kept (category w, paid in Builder Gold, no timer). */
+    private val BB_SKIP_IDS = setOf(1000047L)
 
     /** troops, spells, heroes, pets, guardians: group, kind, category. */
     private val LEVELLED = listOf(
@@ -304,6 +304,11 @@ object ClashKingData {
                 val levels = o.objects("levels")
                 if (levels.isEmpty()) continue
                 val steps = ArrayList<List<Long>>()
+                // Troops and machines that unlock later start at a higher game level, but ClashKing numbers their levels from 1.
+                // The group's longest list is its top game level; missing leading levels are filled with free steps so that a
+                // step's position matches the real game level (keep in step with tools/gen_max_data_ck.cjs).
+                val top = root.objects(group).filter { it.text("village") == "builderBase" }.maxOfOrNull { it.objects("levels").size } ?: levels.size
+                repeat(top - levels.size) { steps += listOf(0L, 0L, resource(o), th(levels[0].intOrNull("required_townhall"), true)) }
                 steps += listOf(0L, 0L, resource(o), th(levels[0].intOrNull("required_townhall"), true))
                 for (i in 0 until levels.size - 1) {
                     steps += listOf(levels[i].long("upgrade_time"), levels[i].long("upgrade_cost"), resource(o), th(levels[i + 1].intOrNull("required_townhall"), true))

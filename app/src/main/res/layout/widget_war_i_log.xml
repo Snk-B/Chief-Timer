@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- Filled by WarWidget.kt. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/item" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="3dp" >
+<LinearLayout android:id="@+id/l_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="6dp" android:paddingTop="2dp" android:paddingEnd="8dp" android:paddingBottom="2dp">
+<ImageView android:id="@+id/l_icon" android:layout_width="14dp" android:layout_height="14dp" android:contentDescription="@null" android:scaleType="fitCenter" android:src="@drawable/game_sword" />
+<FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp">
+<TextView android:id="@+id/l_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="@font/lilita_one" android:singleLine="true"  android:textColor="#FFFFFFFF" android:textSize="10dp" />
+<ImageView android:id="@+id/l_text_img" android:layout_width="wrap_content" android:layout_height="wrap_content"  android:contentDescription="@null" android:scaleType="matrix" android:visibility="gone" />
+</FrameLayout>
+<ImageView android:id="@+id/l_s1" android:layout_width="10dp" android:layout_height="10dp" android:contentDescription="@null" android:scaleType="fitCenter" /><ImageView android:id="@+id/l_s2" android:layout_width="10dp" android:layout_height="10dp" android:contentDescription="@null" android:scaleType="fitCenter" /><ImageView android:id="@+id/l_s3" android:layout_width="10dp" android:layout_height="10dp" android:contentDescription="@null" android:scaleType="fitCenter" />
+<FrameLayout android:layout_width="34dp" android:layout_height="wrap_content" android:layout_marginStart="2dp">
+<TextView android:id="@+id/l_pct" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:singleLine="true" android:gravity="end" android:textColor="#FFFFFFFF" android:textSize="11dp" />
+<ImageView android:id="@+id/l_pct_img" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end" android:contentDescription="@null" android:scaleType="matrix" android:visibility="gone" />
+</FrameLayout>
+</LinearLayout>
+</LinearLayout>

@@ -225,7 +225,7 @@ object NextFreeWidgetUpdater {
         val now = System.currentTimeMillis() / 1000L
         val heightDp = AppWidgetManager.getInstance(app).getAppWidgetOptions(id)
             .getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-        val rowDp = if (heightDp > 0) ((heightDp - 20f) / accounts.size).coerceIn(52f, 88f) else 56f
+        val rowDp = if (heightDp > 0) ((heightDp - 14f) / accounts.size).coerceIn(38f, 64f) else 44f
 
         val rows = accounts.map { acctMeta ->
             val state = repo.getAccountState(acctMeta.tag)
@@ -251,7 +251,7 @@ object NextFreeWidgetUpdater {
     private fun multiShell(context: Context, id: Int, multi: MultiData): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_next_free_multi)
         val t = WidgetRenderer(context).palette(multi.theme)
-        rv.setInt(R.id.nf_panel, "setBackgroundResource", t.panel)
+        WidgetGlass.panel(context, rv, id, t.panel, panelId = R.id.nf_panel)
         val baseIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -387,7 +387,7 @@ object NextFreeWidgetUpdater {
         val density = context.resources.displayMetrics.density
         val iconPx = (32 * density * 1.5f).toInt().coerceAtLeast(48)
         val rv = RemoteViews(context.packageName, R.layout.widget_next_free)
-        rv.setInt(R.id.nf_panel, "setBackgroundResource", t.panel)
+        WidgetGlass.panel(context, rv, appWidgetId, t.panel, panelId = R.id.nf_panel)
         rv.setInt(R.id.nf_icon_slot, "setBackgroundResource", t.iconSlot)
 
         val pi = PendingIntent.getActivity(
@@ -649,7 +649,9 @@ private fun NextFreeConfigScreen(
                             selectedTheme = key
                         },
                         includeWinter = WinterVillageGate.active(context),
+                        includeFrost = true,
                     )
+                    GlassSetup(appWidgetId, selectedTheme)
                 }
             }
         }

@@ -93,6 +93,9 @@ fun UpdatePrompt() {
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
+                if (info.notes.isNotBlank()) {
+                    MarkdownNotesView(info.notes, modifier = Modifier.padding(bottom = 8.dp))
+                }
                 progress?.let {
                     LinearProgressIndicator(
                         progress = { it.coerceAtLeast(0f) },

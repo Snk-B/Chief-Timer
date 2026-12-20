@@ -149,7 +149,7 @@ object RankedWidgetUpdater {
         val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160)
         val rv = RemoteViews(context.packageName, R.layout.widget_ranked)
 
-        rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
+        WidgetGlass.panel(context, rv, appWidgetId, t.panel)
         rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
         rv.setInt(R.id.sync_button, "setBackgroundResource", t.syncButton)
         rv.setInt(R.id.rk_top_box, "setBackgroundResource", t.rowSlot)
@@ -409,7 +409,9 @@ private fun RankedWidgetConfigScreen(
                         selectedTheme = theme,
                         onSelect = { theme = it },
                         includeWinter = winterActive,
+                        includeFrost = true,
                     )
+                    GlassSetup(appWidgetId, theme)
                 }
                 if (accounts.size > 1) {
                     item {

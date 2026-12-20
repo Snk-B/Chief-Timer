@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Frosted glass panel, painted from layers: diffused body, a soft glow from the top left, a soft shade at the bottom and one thin light border. No bitmaps, so it fits every widget size. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/f_panel" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:type="radial" android:centerX="0.0" android:centerY="0.0" android:gradientRadius="260dp" android:startColor="@color/f_glow" android:endColor="#00FFFFFF" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="90" android:startColor="@color/f_shade" android:centerColor="#00000000" android:endColor="#00000000" android:centerY="0.35" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#00000000" />
+            <stroke android:width="1dp" android:color="@color/f_panel_edge" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+    <item android:left="2dp" android:right="2dp" android:top="1dp" android:gravity="top" android:height="1dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/f_hi" />
+            <corners android:radius="1dp" />
+        </shape>
+    </item>
+</layer-list>

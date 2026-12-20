@@ -222,7 +222,7 @@ private fun BobPlanDetailBody(plan: BobPlan) {
     }
 
     val firstNext = plan.next
-    plan.rows.forEach { row ->
+    plan.rows.sortedBy { it.done }.forEach { row ->
         BobPlanRowView(
             row = row,
             highlight = !plan.unlocked && row == firstNext,
@@ -286,13 +286,26 @@ private fun BobPlanRowView(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (row.done) TavernGreenLight else Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (row.done) TavernGreenLight else Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (row.done) {
+                    Text(
+                        text = "✓",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = TavernGreenLight,
+                    )
+                }
+            }
             Text(
                 text = detail,
                 style = MaterialTheme.typography.labelSmall,

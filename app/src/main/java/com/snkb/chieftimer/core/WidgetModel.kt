@@ -464,6 +464,7 @@ object WidgetSchedule {
                 } else {
                     staticTextEdge(finishAt, nowMs / 1000)?.let { add(it * 1000) }
                 }
+                ClockSteps.secondsToNext(row.progress, row.remaining)?.let { add(nowMs + it * 1000L) }
             }
         }
         return candidates.filter { it > nowMs }.minOrNull()

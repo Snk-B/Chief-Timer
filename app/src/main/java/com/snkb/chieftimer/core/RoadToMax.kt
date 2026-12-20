@@ -359,6 +359,7 @@ data class BuilderBaseWork(
     val buildings: WorkShare = WorkShare(),
     val defences: WorkShare = WorkShare(),
     val traps: WorkShare = WorkShare(),
+    val walls: WorkShare = WorkShare(),
     val heroes: WorkShare = WorkShare(),
     val starLab: WorkShare = WorkShare(),
     val heroTime: WorkShare = WorkShare(),
@@ -373,6 +374,7 @@ data class BuilderBaseRoad(
     val traps: RoadTotals,
     val heroes: RoadTotals,
     val starLab: RoadTotals,
+    val walls: RoadTotals = RoadTotals(),
     val longestHeroSeconds: Long = 0L,
     val wallLevels: LevelShare = LevelShare(),
     val work: BuilderBaseWork = BuilderBaseWork(),
@@ -879,8 +881,8 @@ object RoadToMaxCalc {
         val bh = Bedtime.builderHall(export) ?: export.ownedLevels[GameIds.BUILDER_HALL]?.maxOrNull() ?: return null
         if (bh < 1 || data.items.isEmpty() || export.ownedLevels.isEmpty()) return null
         var buildings = RoadTotals(); var defences = RoadTotals(); var traps = RoadTotals()
-        var heroes = RoadTotals(); var starLab = RoadTotals()
-        var wB = WorkShare(); var wD = WorkShare(); var wT = WorkShare()
+        var walls = RoadTotals(); var heroes = RoadTotals(); var starLab = RoadTotals()
+        var wB = WorkShare(); var wD = WorkShare(); var wT = WorkShare(); var wW = WorkShare()
         var wH = WorkShare(); var wS = WorkShare(); var wHT = WorkShare(); var wST = WorkShare()
         var longestHero = 0L
         val rows = mutableListOf<RoadItem>()
@@ -896,7 +898,9 @@ object RoadToMaxCalc {
                 if (at >= 0) base[at] = real
             }
             val owned = base.sortedDescending().take(count).toMutableList()
-            val missingLevel = if (item.kind == 'S' || item.kind == 'M') 1 else 0
+            // Builder Base troops/machines that unlock later have leading free padding steps so their index matches game level.
+            val leadingFree = item.steps.takeWhile { it.seconds == 0L && it.cost == 0L }.size.coerceAtLeast(1)
+            val missingLevel = if (item.kind == 'S' || item.kind == 'M') leadingFree else 0
             val ownedSum = owned.sumOf { it.coerceAtMost(maxLevel).toLong() }
             val shown = owned.toList() + List((count - owned.size).coerceAtLeast(0)) { 0 }
             while (owned.size < count) owned += missingLevel
@@ -917,6 +921,7 @@ object RoadToMaxCalc {
             val timeWork = WorkShare(full, left.coerceAtMost(full))
             val levelWork = WorkShare(share.max, (share.max - share.have).coerceAtLeast(0L))
             val group = when {
+                item.kind == 'B' && item.category == 'w' -> 'w'
                 item.kind == 'B' && id >= 12_000_000 -> 't'
                 item.kind == 'B' && item.category == 'd' -> 'd'
                 item.kind == 'B' -> 'b'
@@ -928,6 +933,12 @@ object RoadToMaxCalc {
                 'b' -> { buildings += total; wB += timeWork }
                 'd' -> { defences += total; wD += timeWork }
                 't' -> { traps += total; wT += timeWork }
+                'w' -> {
+                    val fullWallCost = (0 until maxLevel).sumOf { item.steps[it].cost } * count
+                    val leftWallCost = total.builderGold + total.gold
+                    walls += total
+                    wW += WorkShare(fullWallCost, leftWallCost.coerceAtMost(fullWallCost))
+                }
                 'h' -> { heroes += total; wH += levelWork; wHT += timeWork }
                 'l' -> { starLab += total; wS += levelWork; wST += timeWork }
             }
@@ -944,9 +955,10 @@ object RoadToMaxCalc {
             traps = traps,
             heroes = heroes,
             starLab = starLab,
+            walls = walls,
             longestHeroSeconds = longestHero,
             wallLevels = wallShare,
-            work = BuilderBaseWork(wB, wD, wT, wH, wS, wHT, wST),
+            work = BuilderBaseWork(wB, wD, wT, wW, wH, wS, wHT, wST),
             items = rows,
         )
     }

@@ -15,6 +15,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Optional: lets Frosted glass and Liquid glass widget themes read the home-screen wallpaper to blur it.
+         Android 10 to 12 use READ_EXTERNAL_STORAGE, Android 13+ only allow it through "All files access". -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+
     <!-- Online updates (app releases from Snk-B/Chief-Timer, ClashKing game data & icons, live Clash events), with offline cache fallback. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -252,6 +257,32 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+
+        <!-- Next up stack widget (widget/NextStackWidget.kt): swipe through the next job of each account. -->
+        <receiver
+            android:name=".widget.NextStackReceiver"
+            android:exported="true"
+            android:label="@string/next_stack_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_stack_widget_info" />
+        </receiver>
+        <activity
+            android:name=".widget.NextStackConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.ChiefTimer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".widget.WarListService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
 
         <!-- Road to max widget (widget/RoadWidget.kt) and its configuration screen. -->
         <receiver

@@ -181,13 +181,20 @@ fun AboutSection(reportProvider: () -> String = { "" }) {
                 UpdateCheckJob.sync(context)
             }
 
+            var notes by remember { mutableStateOf<com.snkb.chieftimer.update.WhatsNew.Notes?>(null) }
             TextButton(
-                onClick = { openUrl(context, RELEASES_URL) },
+                onClick = {
+                    scope.launch {
+                        val fetched = com.snkb.chieftimer.update.WhatsNew.fetch(context)
+                        if (fetched != null && fetched.body.isNotBlank()) notes = fetched else openUrl(context, RELEASES_URL)
+                    }
+                },
                 modifier = Modifier.heightIn(min = 44.dp),
                 contentPadding = PaddingValues(0.dp),
             ) {
-                Text(stringResource(R.string.update_releases_page), color = TavernGoldLight)
+                Text(stringResource(R.string.whats_new_title), color = TavernGoldLight)
             }
+            notes?.let { n -> WhatsNewSheet(n) { notes = null } }
         }
 
         AboutGroup(stringResource(R.string.about_feedback_title)) {

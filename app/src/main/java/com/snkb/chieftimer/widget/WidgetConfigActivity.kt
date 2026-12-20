@@ -276,7 +276,9 @@ private fun WidgetConfigScreen(
                                 selectedTheme = key
                             },
                             includeWinter = WinterVillageGate.active(context),
+                            includeFrost = true,
                         )
+                        GlassSetup(appWidgetId, selectedTheme)
                     }
                 }
             }

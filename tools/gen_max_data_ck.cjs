@@ -124,9 +124,13 @@ for (const o of data.traps) {
 }
 
 // Things researched or levelled with "cost to go to the next level" on each level.
-function nextLevelSteps(o) {
+// [pad]: Builder Base troops and machines that unlock later start at a higher game level, but ClashKing numbers their
+// levels from 1. The missing levels in front are filled with free steps so that a step's position is the real game level.
+function nextLevelSteps(o, pad = 0) {
   const L = o.levels;
-  const steps = [[0, 0, res(o, o.name), L[0].required_townhall]]; // level 1 is unlocked, not bought
+  const steps = [];
+  for (let i = 0; i < pad; i++) steps.push([0, 0, res(o, o.name), L[0].required_townhall]);
+  steps.push([0, 0, res(o, o.name), L[0].required_townhall]); // first level is unlocked, not bought
   for (let i = 0; i < L.length - 1; i++) {
     const time = L[i].upgrade_time || 0, cost = L[i].upgrade_cost || 0;
     if (time === 0 && cost > 0) warnings.push(`${o.name} level ${i + 1} -> ${i + 2}: cost but no time (short times may be rounded down)`);
@@ -168,10 +172,10 @@ for (const o of data.equipment || []) {
 }
 
 // Builder Base (kinds in capitals so the home village code never mixes them up): B buildings and traps, M the Battle
-// Machine and Battle Copter, S Star Laboratory troops. The "Town Hall" of a step is the Builder Hall level. Walls, the
-// worker hut and the Gem Mine (paid in gems) are left out.
-const BB_CAT = { Defense: 'd', Army: 'a', Resource: 'r', 'BB Builder Hall': 'p' };
-const BB_SKIP_IDS = new Set([1000033 /* Wall */, 1000047 /* B.O.T.O's Shack */]);
+// Machine and Battle Copter, S Star Laboratory troops. The "Town Hall" of a step is the Builder Hall level.
+// The worker hut and the Gem Mine (paid in gems) are left out; walls are kept (category w).
+const BB_CAT = { Defense: 'd', Army: 'a', Resource: 'r', 'BB Builder Hall': 'p', Wall: 'w' };
+const BB_SKIP_IDS = new Set([1000047 /* B.O.T.O's Shack */]);
 for (const o of data.buildings) {
   if (o.village !== 'builderBase' || BB_SKIP_IDS.has(o._id) || !Array.isArray(o.levels) || !o.levels.length) continue;
   const cat = BB_CAT[o.type];
@@ -185,7 +189,8 @@ for (const o of data.traps) {
 for (const [group, kind] of [['troops', 'S'], ['heroes', 'M']]) {
   for (const o of data[group]) {
     if (o.village !== 'builderBase' || !Array.isArray(o.levels) || !o.levels.length) continue;
-    add(o, kind, 'a', nextLevelSteps(o), group, true);
+    const top = Math.max(...data[group].filter(x => x.village === 'builderBase' && Array.isArray(x.levels)).map(x => x.levels.length));
+    add(o, kind, 'a', nextLevelSteps(o, top - o.levels.length), group, true);
   }
 }
 

@@ -152,35 +152,54 @@ class WidgetRenderer(private val context: Context) {
                 ringTertiaryBot = 0xFFC98314.toInt(),
             )
         }
-        if (theme == "liquid_glass") {
+        if (WidgetGlass.isFrost(theme)) {
             return Palette(
-                panel = R.drawable.widget_panel_liquid_glass,
-                headerBg = R.drawable.widget_header_liquid_glass,
-                rowSlot = R.drawable.row_slot_liquid_glass,
-                rowDone = R.drawable.row_done_liquid_glass,
-                pillOn = R.drawable.pill_on_liquid_glass,
-                pillOff = R.drawable.pill_off_liquid_glass,
-                iconSlot = R.drawable.icon_slot_liquid_glass,
-                syncButton = R.drawable.btn_sync_liquid_glass,
-                plusButton = R.drawable.btn_plus_liquid_glass,
-                helperButton = R.drawable.btn_helper_liquid_glass,
-                text = 0xFFFFFFFF.toInt(),
-                sub = 0xFFE6E8EC.toInt(),
-                gold = 0xFFFFE082.toInt(),
-                goblin = 0xFF72EE42.toInt(),
-                idle = 0xFFFFFFFF.toInt(),
-                error = 0xFFFF7A7A.toInt(),
-                syncText = 0xFFFFFFFF.toInt(),
+                panel = R.drawable.widget_panel_frost,
+                headerBg = R.drawable.row_done_frost,
+                rowSlot = R.drawable.row_slot_frost,
+                rowDone = R.drawable.row_done_frost,
+                pillOn = R.drawable.pill_on_frost,
+                pillOff = R.drawable.pill_off_frost,
+                iconSlot = R.drawable.icon_slot_frost,
+                syncButton = R.drawable.btn_sync_frost,
+                plusButton = R.drawable.btn_plus_frost,
+                helperButton = R.drawable.btn_helper_frost,
+                text = context.getColor(R.color.g_text),
+                sub = context.getColor(R.color.g_sub),
+                gold = context.getColor(R.color.g_gold),
+                goblin = context.getColor(R.color.g_goblin),
+                idle = context.getColor(R.color.g_idle),
+                error = context.getColor(R.color.g_error),
+                syncText = context.getColor(R.color.g_sync_text),
                 isMaterial = false,
-                pillTextOn = 0xFF111215.toInt(),
-                ringRim = 0x45FFFFFF.toInt(),
-                ringBg = 0x66000000.toInt(),
-                ringPrimaryTop = 0xFF74F043.toInt(),
-                ringPrimaryBot = 0xFF259918.toInt(),
-                ringSecondaryTop = 0xFFFA78FF.toInt(),
-                ringSecondaryBot = 0xFF8E1DC4.toInt(),
-                ringTertiaryTop = 0xFFFFE47A.toInt(),
-                ringTertiaryBot = 0xFFC98314.toInt(),
+                pillTextOn = context.getColor(R.color.g_sync_text),
+                ringRim = context.getColor(R.color.f_slot_edge),
+                ringBg = context.getColor(R.color.f_icon_slot),
+            )
+        }
+        if (WidgetGlass.isLiquid(theme)) {
+            return Palette(
+                panel = R.drawable.widget_panel_liquid,
+                headerBg = R.drawable.row_done_liquid,
+                rowSlot = R.drawable.row_slot_liquid,
+                rowDone = R.drawable.row_done_liquid,
+                pillOn = R.drawable.pill_on_liquid,
+                pillOff = R.drawable.pill_off_liquid,
+                iconSlot = R.drawable.icon_slot_liquid,
+                syncButton = R.drawable.btn_sync_liquid,
+                plusButton = R.drawable.btn_plus_liquid,
+                helperButton = R.drawable.btn_helper_liquid,
+                text = context.getColor(R.color.g_text),
+                sub = context.getColor(R.color.g_sub),
+                gold = context.getColor(R.color.g_gold),
+                goblin = context.getColor(R.color.g_goblin),
+                idle = context.getColor(R.color.g_idle),
+                error = context.getColor(R.color.g_error),
+                syncText = context.getColor(R.color.g_sync_text),
+                isMaterial = false,
+                pillTextOn = context.getColor(R.color.g_sync_text),
+                ringRim = context.getColor(R.color.l_slot_edge),
+                ringBg = context.getColor(R.color.f_icon_slot),
             )
         }
         if (theme == "material_you" || theme == "black") {
@@ -341,7 +360,7 @@ class WidgetRenderer(private val context: Context) {
         multipleAccounts: Boolean,
     ) {
         val openApp = openAppPendingIntent(context, appWidgetId.coerceAtLeast(1), model.accountTag)
-        rv.setInt(R.id.panel, "setBackgroundResource", t.panel)
+        WidgetGlass.panel(context, rv, appWidgetId, t.panel)
         rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
         rv.setOnClickPendingIntent(R.id.panel, openApp)
         rv.setOnClickPendingIntent(R.id.header, openApp)
@@ -676,7 +695,7 @@ class WidgetRenderer(private val context: Context) {
             v.setViewVisibility(R.id.row_btn_icon, View.GONE)
             v.setViewVisibility(R.id.row_btn_text, View.VISIBLE)
             v.setTextViewText(R.id.row_btn_text, "+")
-            v.setTextColor(R.id.row_btn_text, 0xFFFFFFFF.toInt())
+            v.setTextColor(R.id.row_btn_text, if (t.panel == R.drawable.widget_panel_frost || t.panel == R.drawable.widget_panel_liquid) t.syncText else 0xFFFFFFFF.toInt())
             v.setTextViewTextSize(R.id.row_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, if (compact) 13f else 15f)
             v.setInt(R.id.row_btn, "setBackgroundResource", t.plusButton)
         }
@@ -742,6 +761,15 @@ class WidgetRenderer(private val context: Context) {
                 v.setViewVisibility(R.id.row_bar_wrap, View.VISIBLE)
                 v.setProgressBar(fillId, 1000, barProg, false)
                 v.setTextViewText(R.id.row_pct, "$pctInt%")
+                val clockPx = (12 * density).roundToInt()
+                val clockBmp = icons.bitmap(com.snkb.chieftimer.core.ClockSteps.assetName(row.progress), clockPx)
+                    ?: icons.bitmap("clock", clockPx)
+                if (clockBmp != null) {
+                    v.setImageViewBitmap(R.id.row_clock, clockBmp)
+                    v.setViewVisibility(R.id.row_clock, View.VISIBLE)
+                } else {
+                    v.setViewVisibility(R.id.row_clock, View.GONE)
+                }
                 val locale = lctx.resources.configuration.locales[0] ?: Locale.getDefault()
                 val finishLbl = row.finishAt?.let { Countdown.finishLabel(it, nowMs / 1000L, locale = locale) }
                 val segment = if (live && timeFormat != "finish") row.finishAt?.let { Countdown.segment(it, nowMs, row.text.day) } else null

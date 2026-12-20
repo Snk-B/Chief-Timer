@@ -106,6 +106,7 @@ class WidgetInternalReceiver : BroadcastReceiver() {
                     runCatching { RoadWidgetUpdater.updateAll(context.applicationContext, force = true) }
                     runCatching { RoadmapWidgetUpdater.updateAll(context.applicationContext, force = true) }
                     runCatching { NextFreeWidgetUpdater.updateAll(context.applicationContext, force = true) }
+                    runCatching { NextStackUpdater.updateAll(context.applicationContext, force = true) }
                     runCatching { WarWidgetUpdater.updateAll(context.applicationContext, force = true) }
                     runCatching { RankedWidgetUpdater.updateAll(context.applicationContext, force = true) }
                 }
@@ -474,12 +475,13 @@ object WidgetUpdater {
             val roadmapCount = runCatching { RoadmapWidgetUpdater.updateAll(app, force = forceRoad) }.getOrDefault(0)
             val overviewCount = runCatching { OverviewWidgetUpdater.updateAll(app) }.getOrDefault(0)
             val nextFreeCount = runCatching { NextFreeWidgetUpdater.updateAll(app, force = forceRoad) }.getOrDefault(0)
+            val nextStackCount = runCatching { NextStackUpdater.updateAll(app, force = forceRoad) }.getOrDefault(0)
 
             val manager = AppWidgetManager.getInstance(app)
             val ids = widgetIds(app)
             if (ids.isEmpty()) {
                 WidgetAlarm.cancelRedraw(app)
-                return roadCount + roadmapCount + overviewCount + nextFreeCount
+                return roadCount + roadmapCount + overviewCount + nextFreeCount + nextStackCount
             }
 
             val renderer = WidgetRenderer(app)

@@ -971,6 +971,12 @@ internal fun RoadToMaxCard(
         if (includeWalls) {
             item(key = "road_cat_walls") {
             val wallItems = items('w')
+            val wallTiles = remember(wallItems) {
+                wallItems.flatMap { w ->
+                    w.levels.groupingBy { it }.eachCount().toSortedMap(reverseOrder())
+                        .map { (level, copies) -> RoadItem(w.id, 'w', List(copies) { level }, w.maxLevel, w.name) }
+                }
+            }
             val wallBp = if (applyGoldPass && hasGoldPass) gp.builderPercent else 0
             CategoryCard(
                 title = stringResource(R.string.road_walls),
@@ -981,7 +987,7 @@ internal fun RoadToMaxCard(
                 remaining = road.walls,
                 tone = TavernBarTone.GOLD,
                 dayUnit = dayUnit,
-            items = wallItems,
+                items = wallTiles,
                 data = data,
                 filter = gridFilter,
                 pinnedIds = pinnedIds,
@@ -1353,7 +1359,32 @@ internal fun RoadToMaxCard(
             }
         }
 
-        if (bbRoad.wallLevels.max > 0L) {
+        val bbWallItems = bbItems('w')
+        if (bbWallItems.isNotEmpty()) {
+            item(key = "bb_walls") {
+                val bbWallTiles = remember(bbWallItems) {
+                    bbWallItems.flatMap { w ->
+                        w.levels.groupingBy { it }.eachCount().toSortedMap(reverseOrder())
+                            .map { (level, copies) -> RoadItem(w.id, 'w', List(copies) { level }, w.maxLevel, w.name) }
+                    }
+                }
+                CategoryCard(
+                    title = stringResource(R.string.road_walls),
+                    buildingId = GameIds.BB_WALL,
+                    fallbackIconRes = R.drawable.road_gold,
+                    done = bbRoad.work.walls.done ?: bbRoad.wallLevels.done,
+                    seconds = null,
+                    remaining = bbRoad.walls,
+                    tone = TavernBarTone.GOLD,
+                    dayUnit = dayUnit,
+                    items = bbWallTiles,
+                    data = data,
+                    filter = gridFilter,
+                    pinnedIds = pinnedIds,
+                    onItem = { selectedId = it.id },
+                )
+            }
+        } else if (bbRoad.wallLevels.max > 0L) {
             item(key = "bb_walls") {
                 val wallPct = ((bbRoad.wallLevels.done ?: 1.0) * 100).toInt().coerceIn(0, 100)
                 val wallBmp = rememberGameIcon(GameIds.BB_WALL, null, 36.dp)

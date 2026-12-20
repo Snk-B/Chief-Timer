@@ -1499,11 +1499,14 @@ fun ThemeSelectorGrid(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
     includeWinter: Boolean = false,
+    includeFrost: Boolean = false,
 ) {
-    val activeKey = if (includeWinter && com.snkb.chieftimer.core.WinterVillage.isWinter(selectedTheme)) {
-        com.snkb.chieftimer.core.WinterVillage.DEFAULT_ID
-    } else {
-        ChiefThemeMode.fromKey(selectedTheme).key
+    val activeKey = when {
+        includeWinter && com.snkb.chieftimer.core.WinterVillage.isWinter(selectedTheme) ->
+            com.snkb.chieftimer.core.WinterVillage.DEFAULT_ID
+        includeFrost && selectedTheme == com.snkb.chieftimer.widget.GLASS_FROST ->
+            com.snkb.chieftimer.widget.GLASS_FROST
+        else -> ChiefThemeMode.fromKey(selectedTheme).key
     }
     val rows = buildList {
         add(
@@ -1518,7 +1521,17 @@ fun ThemeSelectorGrid(
                 ChiefThemeMode.MATERIAL_AMOLED.key to R.string.widget_theme_black,
             ),
         )
-        if (includeWinter) {
+        if (includeFrost) {
+            add(
+                listOf(
+                    com.snkb.chieftimer.widget.GLASS_FROST to R.string.widget_theme_frost,
+                    ChiefThemeMode.LIQUID_GLASS.key to R.string.widget_theme_liquid_glass,
+                ),
+            )
+            if (includeWinter) {
+                add(listOf(com.snkb.chieftimer.core.WinterVillage.DEFAULT_ID to R.string.widget_theme_winter))
+            }
+        } else if (includeWinter) {
             add(
                 listOf(
                     ChiefThemeMode.LIQUID_GLASS.key to R.string.widget_theme_liquid_glass,

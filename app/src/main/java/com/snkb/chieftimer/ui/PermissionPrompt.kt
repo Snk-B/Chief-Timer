@@ -121,7 +121,12 @@ fun PermissionPrompt(enabled: Boolean = true) {
         }
     }
     val needs = remember(tick) { missing(context) }
-    if (!enabled || later || needs.isEmpty()) return
+    val needWallpaper = remember(tick) {
+        com.snkb.chieftimer.widget.WidgetGlass.inUse(context) &&
+            !com.snkb.chieftimer.widget.WidgetGlass.hasAccess(context) &&
+            !com.snkb.chieftimer.widget.WidgetGlass.skipped(context)
+    }
+    if (!enabled || later || (needs.isEmpty() && !needWallpaper)) return
 
     fun fix(need: Need) = fixNeed(context, need, asked) {
         asked = true
@@ -175,6 +180,11 @@ fun PermissionPrompt(enabled: Boolean = true) {
                                 strokeWidth = 4f,
                             )
                         }
+                    }
+                }
+                if (needWallpaper) {
+                    TavernStoneCard(contentPadding = PaddingValues(12.dp)) {
+                        com.snkb.chieftimer.widget.WallpaperAccessBlock { tick++ }
                     }
                 }
             }

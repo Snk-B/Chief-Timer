@@ -704,7 +704,9 @@ fun LazyListScope.personalizationSectionItems(
                                         }
                                     },
                                     includeWinter = com.snkb.chieftimer.widget.WinterVillageGate.active(widgetCtx),
+                                    includeFrost = true,
                                 )
+                                com.snkb.chieftimer.widget.GlassSetup(0, settings.effectiveWidgetTheme)
                             }
                         }
                         SwitchRow(stringResource(R.string.settings_live_countdown), settings.liveCountdown) { on ->

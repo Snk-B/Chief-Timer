@@ -123,8 +123,12 @@ fun OnlineScreen(
     ) {
         // 1. Live Clan War / CWL Card
         item(key = "online_war") {
+            val canExpandWar = warView.stats != null && warView.stats.phase != com.snkb.chieftimer.online.WarView.Phase.PREPARATION
+            var warExpanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
             TavernStoneCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (canExpandWar) Modifier.clickable { warExpanded = !warExpanded } else Modifier),
                 highlighted = warView.stats != null,
             ) {
                 Column(
@@ -153,12 +157,24 @@ fun OnlineScreen(
                         }
                         val stats = warView.stats
                         if (stats != null) {
-                            Text(
-                                text = stats.stateText(now),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TavernGold,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = stats.stateText(now),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TavernGold,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                if (canExpandWar) {
+                                    Text(
+                                        text = if (warExpanded) "▴" else "▾",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = onMuted,
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -233,33 +249,124 @@ fun OnlineScreen(
                             )
                         }
 
-                        if (stats.attacks.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                stats.attacks.take(6).forEach { atk ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(p.cardMid.copy(alpha = 0.45f))
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "${if (atk.ours) "⚔" else "🛡"} ${atk.attacker} → ${atk.defender}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = "${"★".repeat(atk.stars.coerceIn(0, 3))} ${atk.destructionText}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (atk.ours) TavernGold else onMuted,
-                                            fontWeight = FontWeight.Bold,
-                                        )
+                        androidx.compose.animation.AnimatedVisibility(visible = warExpanded && canExpandWar) {
+                            val ourAttacks = stats.attacks.filter { it.ours }
+                            val theirAttacks = stats.attacks.filterNot { it.ours }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                androidx.compose.material3.HorizontalDivider(color = onMuted.copy(alpha = 0.25f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Image(
+                                        painter = androidx.compose.ui.res.painterResource(R.drawable.game_sword),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.war_details_ours),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = TavernGold,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "${ourAttacks.size}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = onMuted,
+                                    )
+                                }
+                                if (ourAttacks.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.war_details_none),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = onMuted,
+                                    )
+                                } else {
+                                    ourAttacks.forEach { atk ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(p.cardMid.copy(alpha = 0.45f))
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.war_details_line, atk.attacker, atk.defender.ifBlank { "?" }),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = "${"★".repeat(atk.stars.coerceIn(0, 3))} ${atk.destructionText}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = TavernGold,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
+                                androidx.compose.material3.HorizontalDivider(color = onMuted.copy(alpha = 0.25f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Image(
+                                        painter = androidx.compose.ui.res.painterResource(R.drawable.game_shield),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.war_details_theirs),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "${theirAttacks.size}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = onMuted,
+                                    )
+                                }
+                                if (theirAttacks.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.war_details_none),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = onMuted,
+                                    )
+                                } else {
+                                    theirAttacks.forEach { atk ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(p.cardMid.copy(alpha = 0.45f))
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.war_details_line, atk.attacker, atk.defender.ifBlank { "?" }),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = "${"★".repeat(atk.stars.coerceIn(0, 3))} ${atk.destructionText}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = onMuted,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
                                     }
                                 }
                             }
