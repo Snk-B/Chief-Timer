@@ -155,7 +155,7 @@ class WidgetRenderer(private val context: Context) {
         if (WidgetGlass.isFrost(theme)) {
             return Palette(
                 panel = R.drawable.widget_panel_frost,
-                headerBg = R.drawable.row_done_frost,
+                headerBg = R.drawable.widget_header_glass,
                 rowSlot = R.drawable.row_slot_frost,
                 rowDone = R.drawable.row_done_frost,
                 pillOn = R.drawable.pill_on_frost,
@@ -180,7 +180,7 @@ class WidgetRenderer(private val context: Context) {
         if (WidgetGlass.isLiquid(theme)) {
             return Palette(
                 panel = R.drawable.widget_panel_liquid,
-                headerBg = R.drawable.row_done_liquid,
+                headerBg = R.drawable.widget_header_glass,
                 rowSlot = R.drawable.row_slot_liquid,
                 rowDone = R.drawable.row_done_liquid,
                 pillOn = R.drawable.pill_on_liquid,
@@ -695,7 +695,7 @@ class WidgetRenderer(private val context: Context) {
             v.setViewVisibility(R.id.row_btn_icon, View.GONE)
             v.setViewVisibility(R.id.row_btn_text, View.VISIBLE)
             v.setTextViewText(R.id.row_btn_text, "+")
-            v.setTextColor(R.id.row_btn_text, if (t.panel == R.drawable.widget_panel_frost || t.panel == R.drawable.widget_panel_liquid) t.syncText else 0xFFFFFFFF.toInt())
+            v.setTextColor(R.id.row_btn_text, 0xFFFFFFFF.toInt())
             v.setTextViewTextSize(R.id.row_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, if (compact) 13f else 15f)
             v.setInt(R.id.row_btn, "setBackgroundResource", t.plusButton)
         }

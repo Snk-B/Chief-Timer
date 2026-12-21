@@ -162,7 +162,7 @@ object WidgetGlass {
         }
         rv.setViewVisibility(R.id.glass_bg, View.VISIBLE)
         rv.setImageViewBitmap(R.id.glass_bg, result.first)
-        if (result.second) rv.setInt(panelId, "setBackgroundResource", 0)
+        if (result.second) rv.setInt(panelId, "setBackgroundResource", R.drawable.widget_panel_glass_clear)
         if (wrapsContent && Build.VERSION.SDK_INT >= 31) {
             rv.setViewLayoutHeight(panelId, hDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
         }
@@ -174,7 +174,7 @@ object WidgetGlass {
         val night = night(c)
         val wp = wallpaper(c)
         val at = place(c, id)
-        val key = "$id|$wDp|$hDp|$style|$night|${wp != null}|${revision(c)}|${at?.first}|${at?.second}"
+        val key = "v2|$id|$wDp|$hDp|$style|$night|${wp != null}|${revision(c)}|${at?.first}|${at?.second}"
         cache.get(key)?.let { return it to (wp != null) }
         val wPx = (wDp * density).toInt().coerceAtLeast(8)
         val hPx = (hDp * density).toInt().coerceAtLeast(8)

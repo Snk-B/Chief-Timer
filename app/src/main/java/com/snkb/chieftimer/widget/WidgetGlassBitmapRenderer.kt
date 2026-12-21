@@ -86,7 +86,7 @@ half4 main(float2 fc) {
     // Adaptive scrim: bright wallpaper gets a darker veil, dark wallpaper a lighter one, so text stays readable.
     float dark = clamp((lum - 0.35) / 0.4, 0.0, 1.0);
     half3 veil = mix(half3(1.0), half3(0.05, 0.06, 0.08), mix(dark, 1.0, night));
-    float veilA = mix(0.16, 0.30, mix(dark, 1.0, night));
+    float veilA = night > 0.5 ? mix(0.32, 0.56, dark) : mix(0.16, 0.30, dark);
     col = mix(col, veil, veilA);
     // Two lobes: strong from the top left, a weaker bounce from the bottom right, both hugging the rim.
     float rim = exp(-inside / (bevel * 0.14));
@@ -267,7 +267,9 @@ half4 main(float2 fc) {
         val h = spec.outH.toFloat()
         val p = Paint().apply {
             shader = if (spec.night) {
-                LinearGradient(0f, 0f, 0f, h, 0x59101418, 0x66080B0E, Shader.TileMode.CLAMP)
+                val top = if (lum > 0.45f) 0x85101418.toInt() else 0x59101418
+                val bot = if (lum > 0.45f) 0x8C080B0E.toInt() else 0x66080B0E
+                LinearGradient(0f, 0f, 0f, h, top, bot, Shader.TileMode.CLAMP)
             } else {
                 // Milky white; a bright wallpaper gets a touch more so dark text stays readable.
                 val top = if (lum > 0.6f) 0x66FFFFFF else 0x4DFFFFFF
