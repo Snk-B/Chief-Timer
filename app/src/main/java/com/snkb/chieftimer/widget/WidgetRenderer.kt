@@ -365,6 +365,7 @@ class WidgetRenderer(private val context: Context) {
         rv.setOnClickPendingIntent(R.id.panel, openApp)
         rv.setOnClickPendingIntent(R.id.header, openApp)
         rv.setInt(R.id.sync_button, "setBackgroundResource", t.syncButton)
+        rv.setInt(R.id.sync_icon, "setColorFilter", t.syncText)
         rv.setOnClickPendingIntent(R.id.sync_button, syncIntent())
         bindHeaderTownHall(rv, model.townHall, model.townHallTheme, thSizeDp)
         val isSmall = thSizeDp <= 24

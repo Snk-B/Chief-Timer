@@ -104,6 +104,7 @@ object WidgetPreviews {
             setInt(R.id.prev_header, "setBackgroundResource", pal.headerBg)
             setTextColor(R.id.prev_title, pal.text)
             setInt(R.id.prev_sync_btn, "setBackgroundResource", pal.syncButton)
+            setInt(R.id.prev_sync_icon, "setColorFilter", pal.syncText)
             setTextViewText(R.id.prev_sync_txt, lctx.getString(R.string.widget_sync))
             setTextColor(R.id.prev_sync_txt, pal.syncText)
 

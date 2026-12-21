@@ -322,6 +322,7 @@ object WarWidgetUpdater {
         WidgetGlass.panel(context, rv, appWidgetId, t.panel)
         rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
         rv.setInt(R.id.sync_button, "setBackgroundResource", t.syncButton)
+        rv.setInt(R.id.sync_icon, "setColorFilter", t.syncText)
         rv.setInt(R.id.war_state, "setBackgroundResource", t.pillOff)
 
         val headerTitle = view.name.ifBlank { ctx.getString(R.string.war_widget_title) }

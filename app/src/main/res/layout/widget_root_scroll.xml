@@ -80,22 +80,23 @@
                 android:paddingBottom="6.5dp">
 
                 <ImageView
+                    android:id="@+id/sync_icon"
                     android:layout_width="13dp"
                     android:layout_height="13dp"
-                    android:layout_marginEnd="4dp"
-                    android:tint="#FFFFFF"
+                    android:layout_marginEnd="5dp"
+                    android:contentDescription="@null"
                     android:src="@drawable/ic_sync" />
 
                 <TextView
                     android:id="@+id/lbl_sync"
-                    style="@style/WidgetText"
-                    android:fontFamily="@font/lilita_one"
-                    android:textStyle="bold"
+                    style="@style/WidgetSmallSans"
+                    android:fontFamily="sans-serif-medium"
+                    android:textStyle="normal"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:shadowColor="#CC000000"
-                    android:shadowDy="1.5"
-                    android:shadowRadius="2"
+                    android:shadowColor="@android:color/transparent"
+                    android:shadowDy="0"
+                    android:shadowRadius="0"
                     android:text="@string/widget_sync"
                     android:textColor="#FFFFFF"
                     android:textSize="12.5dp" />
@@ -129,7 +130,9 @@
             <ImageView
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
+                android:layout_marginStart="6dp"
                 android:layout_marginTop="3dp"
+                android:layout_marginEnd="6dp"
                 android:scaleType="fitXY"
                 android:src="@drawable/pill_divider" />
 
@@ -137,10 +140,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:paddingStart="4dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="4dp"
-                android:paddingBottom="1dp">
+                android:paddingStart="10dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="6dp">
 
                 <TextView
                     android:id="@+id/foot_left"

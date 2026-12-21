@@ -51,6 +51,7 @@
                 android:paddingBottom="5dp">
 
                 <ImageView
+                    android:id="@+id/prev_sync_icon"
                     android:layout_width="11dp"
                     android:layout_height="11dp"
                     android:layout_marginEnd="4dp"
@@ -59,10 +60,13 @@
 
                 <TextView
                     android:id="@+id/prev_sync_txt"
-                    style="@style/WidgetText"
+                    style="@style/WidgetSmallSans"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/lilita_one"
+                    android:fontFamily="sans-serif-medium"
+                    android:textStyle="normal"
+                    android:shadowDy="0"
+                    android:shadowRadius="0"
                     android:includeFontPadding="false"
                     android:text="@string/widget_sync"
                     android:textColor="#FFFFFF"

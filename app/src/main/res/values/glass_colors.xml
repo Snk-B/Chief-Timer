@@ -13,7 +13,7 @@
     <color name="f_pill_off_edge">#80FFFFFF</color>
     <color name="f_icon_slot">#14000000</color>
     <color name="f_icon_slot_edge">#1F000000</color>
-    <color name="f_gold">#B3FFD768</color>
+    <color name="f_gold">#E6FFD768</color>
     <color name="f_gold_edge">#99B8801A</color>
     <color name="f_green">#B38EE05A</color>
     <color name="f_green_edge">#992F7A14</color>
@@ -29,8 +29,8 @@
     <color name="l_pill_on_top">#D9FFE9B0</color>
     <color name="l_pill_on_bot">#80FFC24D</color>
     <color name="l_pill_on_edge">#B3C98A1A</color>
-    <color name="l_gold_top">#E6FFE08A</color>
-    <color name="l_gold_bot">#B3FFB93A</color>
+    <color name="l_gold_top">#F2FFE28A</color>
+    <color name="l_gold_bot">#D9FFB93A</color>
     <color name="l_gold_edge">#CCFFFFFF</color>
     <color name="l_green_top">#E6A5EC7A</color>
     <color name="l_green_bot">#B374CC4A</color>
@@ -41,7 +41,7 @@
     <color name="g_goblin">#1B6026</color>
     <color name="g_idle">#9A4600</color>
     <color name="g_error">#B3261E</color>
-    <color name="g_sync_text">#3A2500</color>
+    <color name="g_sync_text">#1F1300</color>
     <color name="f_glow">#4DFFFFFF</color>
     <color name="f_shade">#1A5A6A82</color>
     <color name="l_fringe_warm">#66FF8FB8</color>

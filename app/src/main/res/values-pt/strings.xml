@@ -1218,5 +1218,5 @@
     <string name="next_stack_accounts_hint">Contas e ordem</string>
     <string name="next_stack_choose">Escolher</string>
     <string name="status_col_crafted_short">Criadas</string>
-    <string name="whats_new_local_body">**Chief Timer v4.5.2**\n\n### Novidades\n- **Cantos do cabeçalho de vidro corrigidos (todos os widgets):** Trocado o fundo com caixa/borda quadrada por um cabeçalho transparente contínuo (`widget_header_glass`) com padding interno (`widget_panel_glass_clear`) nos 8 widgets.\n- **Contraste melhor em wallpapers claros:** Slots fumê escuros no modo escuro, texto mais nítido (`#FFFFFF` / `#DCE2EE`), texto escuro no botão Sincronizar e véu adaptativo mais forte no shader AGSL e no Vidro fosco.</string>
+    <string name="whats_new_local_body">**Chief Timer v4.5.3**\n\n### Novidades\n- **Espaçamento inferior nos widgets de vidro (todos os widgets):** Aumentado o padding interno inferior e lateral dos painéis Vidro Fosco e Liquid Glass e dos rodapés, afastando os textos de ajudantes e sincronização da borda arredondada.\n- **Botão Sincronizar mais legível:** Removido o negrito e a sombra escura borrada atrás do texto escuro, reforçada a opacidade do botão dourado de vidro e o contraste da fonte, e aplicada cor dinâmica ao ícone de atualizar em todos os widgets.</string>
 </resources>

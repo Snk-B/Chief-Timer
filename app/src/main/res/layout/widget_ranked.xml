@@ -65,11 +65,11 @@
                 android:gravity="center">
 
                 <ImageView
+                    android:id="@+id/sync_icon"
                     android:layout_width="13dp"
                     android:layout_height="13dp"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_sync"
-                    android:tint="#FFFFFF" />
+                    android:src="@drawable/ic_sync" />
             </LinearLayout>
         </LinearLayout>
 
@@ -228,6 +228,9 @@
                 android:layout_marginTop="3dp"
                 android:ellipsize="end"
                 android:gravity="end"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="3dp"
                 android:singleLine="true"
                 android:textColor="#B8AB98"
                 android:textSize="9.5dp" />

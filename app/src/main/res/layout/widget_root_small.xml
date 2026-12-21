@@ -71,9 +71,10 @@
                 android:gravity="center">
 
                 <ImageView
+                    android:id="@+id/sync_icon"
                     android:layout_width="14dp"
                     android:layout_height="14dp"
-                    android:tint="#FFFFFF"
+                    android:contentDescription="@null"
                     android:src="@drawable/ic_sync" />
             </LinearLayout>
         </LinearLayout>

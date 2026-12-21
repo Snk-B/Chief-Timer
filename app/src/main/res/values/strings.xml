@@ -1216,5 +1216,5 @@
     <string name="next_stack_accounts_hint">Accounts &amp; order</string>
     <string name="next_stack_choose">Choose</string>
     <string name="status_col_crafted_short">Crafted</string>
-    <string name="whats_new_local_body">**Chief Timer v4.5.2**\n\n### What\'s New\n- **Glass Header Corners Fixed (All Widgets):** Replaced the boxed header background with a seamless transparent glass header (`widget_header_glass`) and inner padding (`widget_panel_glass_clear`) across all 8 widgets.\n- **Better Contrast on Bright Wallpapers:** Dark smoked glass slots, brighter text (`#FFFFFF` / `#DCE2EE`), high-contrast Sync button text, and adaptive dark-mode veil opacity in the AGSL &amp; Frosted renderers.</string>
+    <string name="whats_new_local_body">**Chief Timer v4.5.3**\n\n### What\'s New\n- **Glass Widget Bottom Clearance (All Widgets):** Increased bottom and side inner padding across Frosted &amp; Liquid Glass panels and widget footers so helper labels and sync timestamps sit cleanly inside the rounded corners.\n- **Crisper Sync Button Readability:** Removed bold weight and dark drop shadow behind dark text on the Sync button, boosted gold glass button opacity and ink contrast, and tinted the refresh icon dynamically to match the button text across all widgets.</string>
 </resources>

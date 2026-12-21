@@ -152,6 +152,7 @@ object RankedWidgetUpdater {
         WidgetGlass.panel(context, rv, appWidgetId, t.panel)
         rv.setInt(R.id.header, "setBackgroundResource", t.headerBg)
         rv.setInt(R.id.sync_button, "setBackgroundResource", t.syncButton)
+        rv.setInt(R.id.sync_icon, "setColorFilter", t.syncText)
         rv.setInt(R.id.rk_top_box, "setBackgroundResource", t.rowSlot)
         rv.setInt(R.id.rk_atk_def, "setBackgroundResource", t.pillOff)
         rv.setInt(R.id.rk_stars, "setBackgroundResource", t.pillOff)
