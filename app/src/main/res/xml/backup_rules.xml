@@ -7,5 +7,6 @@
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="online_secret.xml" />
+    <exclude domain="sharedpref" path="quick_setup.xml" />
     <exclude domain="file" path="crash/last_crash.txt" />
 </full-backup-content>

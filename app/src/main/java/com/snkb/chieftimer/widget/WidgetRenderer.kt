@@ -78,6 +78,7 @@ class WidgetRenderer(private val context: Context) {
         val syncText: Int,
         val fillId: Int = R.id.row_fill,
         val isMaterial: Boolean = false,
+        val isGlass: Boolean = false,
         val pillTextOn: Int = 0xFF2B1703.toInt(),
         val ringRim: Int = 0xFF4D4339.toInt(),
         val ringBg: Int = 0xFF191512.toInt(),
@@ -96,17 +97,23 @@ class WidgetRenderer(private val context: Context) {
         R.id.row_fill_mat_1,
         R.id.row_fill_mat_2,
         R.id.row_fill_mat_3,
+        R.id.row_fill_glass_dark,
+        R.id.row_fill_glass_light,
     )
 
-    private fun showFillForTone(v: RemoteViews, tone: Int, isMaterial: Boolean): Int {
-        val targetId = if (isMaterial) {
-            when (tone) {
+    internal fun isNight(): Boolean =
+        (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    private fun showFillForTone(v: RemoteViews, tone: Int, t: Palette): Int {
+        val targetId = when {
+            t.isGlass -> if (isNight()) R.id.row_fill_glass_dark else R.id.row_fill_glass_light
+            t.isMaterial -> when (tone) {
                 TONE_ELIXIR -> R.id.row_fill_mat_2
                 TONE_GOLD -> R.id.row_fill_mat_3
                 else -> R.id.row_fill_mat_1
             }
-        } else {
-            when (tone) {
+            else -> when (tone) {
                 TONE_ELIXIR -> R.id.row_fill_clash // mapped to @drawable/row_fill_tavern_elixir
                 TONE_GOLD -> R.id.row_fill_dark    // mapped to @drawable/row_fill_tavern_gold
                 else -> R.id.row_fill              // mapped to @drawable/row_fill_tavern_green
@@ -172,6 +179,7 @@ class WidgetRenderer(private val context: Context) {
                 error = context.getColor(R.color.g_error),
                 syncText = context.getColor(R.color.g_sync_text),
                 isMaterial = false,
+                isGlass = true,
                 pillTextOn = context.getColor(R.color.g_sync_text),
                 ringRim = context.getColor(R.color.f_slot_edge),
                 ringBg = context.getColor(R.color.f_icon_slot),
@@ -197,6 +205,7 @@ class WidgetRenderer(private val context: Context) {
                 error = context.getColor(R.color.g_error),
                 syncText = context.getColor(R.color.g_sync_text),
                 isMaterial = false,
+                isGlass = true,
                 pillTextOn = context.getColor(R.color.g_sync_text),
                 ringRim = context.getColor(R.color.l_slot_edge),
                 ringBg = context.getColor(R.color.f_icon_slot),
@@ -410,8 +419,14 @@ class WidgetRenderer(private val context: Context) {
         val rv = RemoteViews(pkg, R.layout.widget_root_scroll)
         val t = palette(model.widgetTheme)
         bindHeaderChrome(rv, model, t, 30, appWidgetId, multipleAccounts)
-        rv.setTextViewText(R.id.lbl_sync, lctx.getString(R.string.widget_sync))
+        val syncLabel = lctx.getString(R.string.widget_sync)
+        rv.setTextViewText(R.id.lbl_sync, syncLabel)
         rv.setTextColor(R.id.lbl_sync, t.syncText)
+        WidgetTextImage.apply(
+            context, rv, R.id.lbl_sync, R.id.lbl_sync_img,
+            listOf(WidgetTextImage.Part(syncLabel, 12.5f, t.syncText)),
+            maxWidthDp = 90f, heightDp = 15f, shadow = false,
+        )
 
         if (!model.hasData) {
             rv.setViewVisibility(R.id.content, View.GONE)
@@ -419,8 +434,14 @@ class WidgetRenderer(private val context: Context) {
             rv.setOnClickPendingIntent(R.id.empty, syncIntent())
             rv.setTextViewText(R.id.empty_text, if (model.syncFailed) model.text.syncFailed else model.text.noData)
             rv.setTextColor(R.id.empty_text, t.text)
-            rv.setTextViewText(R.id.lbl_no_data_hint, lctx.getString(R.string.widget_no_data_hint))
+            val hint = lctx.getString(R.string.widget_no_data_hint)
+            rv.setTextViewText(R.id.lbl_no_data_hint, hint)
             rv.setTextColor(R.id.lbl_no_data_hint, t.sub)
+            WidgetTextImage.apply(
+                context, rv, R.id.lbl_no_data_hint, R.id.lbl_no_data_hint_img,
+                listOf(WidgetTextImage.Part(hint, 12f, t.sub)),
+                maxWidthDp = 230f, heightDp = 15f, shadow = false,
+            )
             return rv
         }
         rv.setViewVisibility(R.id.empty, View.GONE)
@@ -433,9 +454,37 @@ class WidgetRenderer(private val context: Context) {
         rv.setTextColor(R.id.foot_left, t.sub)
         rv.setTextViewText(R.id.foot_right, model.footerRight)
         rv.setTextColor(R.id.foot_right, t.sub)
+        val widthDp = (options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0).let { if (it > 0) it.toFloat() else 300f }
+        WidgetTextImage.applyLines(
+            context, rv, R.id.foot_left, R.id.foot_left_img,
+            footerLines(model, t), maxWidthDp = (widthDp - 125f).coerceAtLeast(120f), shadow = false,
+        )
+        WidgetTextImage.apply(
+            context, rv, R.id.foot_right, R.id.foot_right_img,
+            listOf(WidgetTextImage.Part(model.footerRight, 11f, t.sub)),
+            maxWidthDp = 110f, heightDp = 14f, shadow = false,
+        )
         rv.setOnClickPendingIntent(R.id.foot_left, openApp)
+        rv.setOnClickPendingIntent(R.id.foot_left_img, openApp)
         rv.setOnClickPendingIntent(R.id.foot_right, openApp)
+        rv.setOnClickPendingIntent(R.id.foot_right_img, openApp)
         return rv
+    }
+
+    private fun footerLines(model: WidgetModel, t: Palette): List<List<WidgetTextImage.Part>> {
+        val lines = ArrayList<MutableList<WidgetTextImage.Part>>().apply { add(ArrayList()) }
+        for (part in model.footerLeft) {
+            val color = when (part.tone) {
+                FooterTone.NORMAL -> t.sub
+                FooterTone.IDLE -> t.idle
+                FooterTone.ERROR -> t.error
+            }
+            part.text.split('\n').forEachIndexed { i, piece ->
+                if (i > 0) lines.add(ArrayList())
+                if (piece.isNotEmpty()) lines.last().add(WidgetTextImage.Part(piece, 11f, color))
+            }
+        }
+        return lines
     }
 
     fun minHeaderView(h: ListItem.Header, model: WidgetModel): RemoteViews = headerView(h, model, palette(model.widgetTheme))
@@ -607,10 +656,8 @@ class WidgetRenderer(private val context: Context) {
         v.setViewVisibility(R.id.tile_icon, View.VISIBLE)
 
         if (row.goblin) {
-            icons.bitmap("goblin", (15 * density).roundToInt())?.let {
-                v.setImageViewBitmap(R.id.tile_goblin, it)
-                v.setViewVisibility(R.id.tile_goblin, View.VISIBLE)
-            }
+            v.setImageViewResource(R.id.tile_goblin, R.drawable.goblin_builder)
+            v.setViewVisibility(R.id.tile_goblin, View.VISIBLE)
         }
         if (row.button != RowButton.NONE && row.jobKey != null) {
             v.setViewVisibility(R.id.tile_btn, View.VISIBLE)
@@ -635,13 +682,25 @@ class WidgetRenderer(private val context: Context) {
         }
         v.setTextViewText(R.id.tile_name, row.name)
         v.setTextColor(R.id.tile_name, t.text)
+        WidgetTextImage.apply(
+            context, v, R.id.tile_name, R.id.tile_name_img,
+            listOf(WidgetTextImage.Part(row.name, 10.5f, t.text)),
+            maxWidthDp = 96f, heightDp = 13f, shadow = true,
+        )
         val level = row.levelText?.takeIf { row.kind == RowKind.RUNNING }
         if (level != null) {
+            val lvlStr = (if (row.showArrow) "\u2192 " else "") + level
             v.setViewVisibility(R.id.tile_level, View.VISIBLE)
-            v.setTextViewText(R.id.tile_level, (if (row.showArrow) "\u2192 " else "") + level)
+            v.setTextViewText(R.id.tile_level, lvlStr)
             v.setTextColor(R.id.tile_level, t.gold)
+            WidgetTextImage.apply(
+                context, v, R.id.tile_level, R.id.tile_level_img,
+                listOf(WidgetTextImage.Part(lvlStr, 9.5f, t.gold)),
+                maxWidthDp = 80f, heightDp = 12f, shadow = false,
+            )
         } else {
             v.setViewVisibility(R.id.tile_level, View.GONE)
+            v.setViewVisibility(R.id.tile_level_img, View.GONE)
         }
         v.setTextColor(R.id.tile_chrono, t.gold)
         v.setTextColor(R.id.tile_text, t.gold)
@@ -650,14 +709,31 @@ class WidgetRenderer(private val context: Context) {
         if (segment != null) {
             v.setViewVisibility(R.id.tile_chrono, View.VISIBLE)
             v.setViewVisibility(R.id.tile_text, View.GONE)
+            v.setViewVisibility(R.id.tile_text_img, View.GONE)
             v.setChronometer(R.id.tile_chrono, elapsed + segment.chronometerMs, segment.format, true)
             v.setChronometerCountDown(R.id.tile_chrono, true)
         } else {
             v.setViewVisibility(R.id.tile_chrono, View.GONE)
             v.setViewVisibility(R.id.tile_text, View.VISIBLE)
             v.setTextViewText(R.id.tile_text, row.staticStatus)
+            WidgetTextImage.apply(
+                context, v, R.id.tile_text, R.id.tile_text_img,
+                listOf(WidgetTextImage.Part(row.staticStatus, 10.5f, t.gold)),
+                maxWidthDp = 80f, heightDp = 13f, shadow = false,
+            )
         }
         return v
+    }
+
+    private fun staticTime(v: RemoteViews, text: CharSequence, color: Int, compact: Boolean) {
+        v.setViewVisibility(R.id.row_text, View.VISIBLE)
+        v.setTextViewText(R.id.row_text, text)
+        v.setTextColor(R.id.row_text, color)
+        WidgetTextImage.apply(
+            context, v, R.id.row_text, R.id.row_text_img,
+            listOf(WidgetTextImage.Part(text.toString(), if (compact) 11f else 12f, color)),
+            maxWidthDp = 110f, heightDp = if (compact) 14f else 15f, shadow = false,
+        )
     }
 
     private fun row(
@@ -678,7 +754,7 @@ class WidgetRenderer(private val context: Context) {
             model
         }
         val v = RemoteViews(pkg, if (compact) R.layout.widget_row_compact else R.layout.widget_row)
-        val fillId = showFillForTone(v, tone, t.isMaterial)
+        val fillId = showFillForTone(v, tone, t)
         val iconPx = ((if (compact) 23 else 27) * density).roundToInt()
         if (inList) {
             v.setViewVisibility(R.id.row_icon, View.GONE)
@@ -691,6 +767,7 @@ class WidgetRenderer(private val context: Context) {
             v.setViewVisibility(R.id.row_clock, View.GONE)
             v.setViewVisibility(R.id.row_chrono, View.VISIBLE)
             v.setViewVisibility(R.id.row_text, View.GONE)
+            v.setViewVisibility(R.id.row_text_img, View.GONE)
             v.setViewVisibility(R.id.row_check, View.GONE)
             v.setViewVisibility(R.id.row_btn, View.VISIBLE)
             v.setViewVisibility(R.id.row_btn_icon, View.GONE)
@@ -714,13 +791,7 @@ class WidgetRenderer(private val context: Context) {
             v.setTextColor(R.id.row_initials, t.gold)
         }
 
-        if (row.goblin) {
-            v.setViewVisibility(R.id.row_goblin, View.VISIBLE)
-            icons.bitmap("goblin", (10 * density).roundToInt())?.let {
-                v.setImageViewBitmap(R.id.row_goblin_icon, it)
-                v.setViewVisibility(R.id.row_goblin_icon, View.VISIBLE)
-            }
-        }
+        // Goblin Builder is shown via his portrait in the round slot at the end of the row (below).
         v.setViewVisibility(R.id.row_arrow, View.GONE)
         v.setViewVisibility(R.id.row_level, View.GONE)
         val fullTitle: CharSequence = if (row.levelText != null) {
@@ -777,8 +848,7 @@ class WidgetRenderer(private val context: Context) {
                 when {
                     timeFormat == "finish" && finishLbl != null -> {
                         v.setViewVisibility(R.id.row_chrono, View.GONE)
-                        v.setViewVisibility(R.id.row_text, View.VISIBLE)
-                        v.setTextViewText(R.id.row_text, finishLbl)
+                        staticTime(v, finishLbl, t.gold, compact)
                     }
                     segment != null -> {
                         val fmt = if (timeFormat == "both" && finishLbl != null) "${segment.format} · $finishLbl" else segment.format
@@ -786,12 +856,18 @@ class WidgetRenderer(private val context: Context) {
                         v.setChronometerCountDown(R.id.row_chrono, true)
                         v.setViewVisibility(R.id.row_chrono, View.VISIBLE)
                         v.setViewVisibility(R.id.row_text, View.GONE)
+                        v.setViewVisibility(R.id.row_text_img, View.GONE)
                     }
                     else -> {
                         val txt = if (timeFormat == "both" && finishLbl != null) "${row.staticStatus} · $finishLbl" else row.staticStatus
                         v.setViewVisibility(R.id.row_chrono, View.GONE)
-                        v.setViewVisibility(R.id.row_text, View.VISIBLE)
-                        v.setTextViewText(R.id.row_text, txt)
+                        if (live) {
+                            v.setViewVisibility(R.id.row_text, View.VISIBLE)
+                            v.setViewVisibility(R.id.row_text_img, View.GONE)
+                            v.setTextViewText(R.id.row_text, txt)
+                        } else {
+                            staticTime(v, txt, t.gold, compact)
+                        }
                     }
                 }
             }
@@ -801,14 +877,21 @@ class WidgetRenderer(private val context: Context) {
                 v.setViewVisibility(R.id.row_pct, View.GONE)
                 v.setViewVisibility(R.id.row_clock, View.GONE)
                 v.setViewVisibility(R.id.row_chrono, View.GONE)
-                v.setViewVisibility(R.id.row_text, View.VISIBLE)
-                v.setTextViewText(R.id.row_text, row.staticStatus)
+                staticTime(v, row.staticStatus, t.gold, compact)
                 if (row.kind == RowKind.COMPLETED) v.setViewVisibility(R.id.row_check, View.VISIBLE)
             }
         }
 
-        if (row.button != RowButton.NONE && row.jobKey != null) {
+        if (row.button != RowButton.NONE && row.jobKey != null && !row.goblin) {
             tap(v, R.id.row_btn, WidgetActions.HELPER, row.jobKey, accountTag, inList)
+        }
+        if (row.goblin) {
+            v.setViewVisibility(R.id.row_btn, View.VISIBLE)
+            v.setInt(R.id.row_btn, "setBackgroundResource", t.helperButton)
+            v.setImageViewResource(R.id.row_btn_icon, R.drawable.goblin_builder)
+            v.setViewVisibility(R.id.row_btn_icon, View.VISIBLE)
+            v.setViewVisibility(R.id.row_btn_text, View.GONE)
+            return v
         }
         when (row.button) {
             RowButton.NONE -> v.setViewVisibility(R.id.row_btn, View.INVISIBLE)
@@ -839,11 +922,27 @@ class WidgetRenderer(private val context: Context) {
         @param:IdRes val text: Int,
     )
 
+    private fun pillImg(textId: Int): Int = when (textId) {
+        R.id.pill_bite_text -> R.id.pill_bite_text_img
+        R.id.pill_soup_text -> R.id.pill_soup_text_img
+        R.id.pill_bpot_text -> R.id.pill_bpot_text_img
+        R.id.pill_rpot_text -> R.id.pill_rpot_text_img
+        R.id.pill_ppot_text -> R.id.pill_ppot_text_img
+        R.id.pill_ctpot_text -> R.id.pill_ctpot_text_img
+        else -> R.id.pill_ct_text_img
+    }
+
     private fun pill(rv: RemoteViews, ids: PillIds, pill: BoostPill, asset: String, @DrawableRes fallback: Int, accountTag: String, t: Palette, inList: Boolean = false) {
         val bmp = icons.bitmap(asset, (14 * density).roundToInt())
         if (bmp != null) rv.setImageViewBitmap(ids.icon, bmp) else rv.setImageViewResource(ids.icon, fallback)
+        val txtColor = if (pill.active) t.pillTextOn else t.text
         rv.setTextViewText(ids.text, pill.text)
-        rv.setTextColor(ids.text, if (pill.active) t.pillTextOn else t.text)
+        rv.setTextColor(ids.text, txtColor)
+        WidgetTextImage.apply(
+            context, rv, ids.text, pillImg(ids.text),
+            listOf(WidgetTextImage.Part(pill.text, 11f, txtColor)),
+            maxWidthDp = 70f, heightDp = 14f, shadow = false,
+        )
         rv.setInt(ids.box, "setBackgroundResource", if (pill.active || pill.canUndo) t.pillOn else t.pillOff)
         tap(rv, ids.add, WidgetActions.ADD_BOOST, pill.type.name, accountTag, inList)
         rv.setViewVisibility(ids.undo, if (pill.canUndo) View.VISIBLE else View.GONE)
@@ -960,8 +1059,14 @@ class WidgetRenderer(private val context: Context) {
             PILL_CLOCKTOWER -> model.clockTower?.let { ct ->
                 val bmp = icons.bitmapForLevel(GameIds.CLOCK_TOWER, ct.level, (14 * density).roundToInt())
                 if (bmp != null) v.setImageViewBitmap(R.id.pill_ct_icon, bmp) else v.setImageViewResource(R.id.pill_ct_icon, R.drawable.ic_clock_tower)
+                val txtColor = if (ct.highlighted) t.pillTextOn else t.text
                 v.setTextViewText(R.id.pill_ct_text, ct.text)
-                v.setTextColor(R.id.pill_ct_text, if (ct.highlighted) t.pillTextOn else t.text)
+                v.setTextColor(R.id.pill_ct_text, txtColor)
+                WidgetTextImage.apply(
+                    context, v, R.id.pill_ct_text, R.id.pill_ct_text_img,
+                    listOf(WidgetTextImage.Part(ct.text, 11f, txtColor)),
+                    maxWidthDp = 70f, heightDp = 14f, shadow = false,
+                )
                 v.setInt(R.id.pill_ct, "setBackgroundResource", if (ct.highlighted) t.pillOn else t.pillOff)
             }
             PILL_BITE -> pill(v, PillIds(R.id.pill_bite, R.id.pill_bite_add, R.id.pill_bite_undo, R.id.pill_bite_icon, R.id.pill_bite_text),

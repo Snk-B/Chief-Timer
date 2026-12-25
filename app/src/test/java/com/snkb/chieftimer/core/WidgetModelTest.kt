@@ -52,8 +52,14 @@ class WidgetModelTest {
         assertEquals(RowButton.LAB_ASSISTANT, m.labRow.button)
         assertEquals("Spirit Fox → 8" to "2d 17h", m.petRow.let { it.label to it.staticStatus })
 
-        assertTrue(m.footerLeft.any { it.text.startsWith("Apprentice: in ") })
-        assertTrue(m.footerLeft.any { it.text.startsWith("Lab Assist.: in ") })
+        assertEquals(
+            listOf(
+                FooterPart("Apprentice: Auto recurring", FooterTone.NORMAL),
+                FooterPart("\n"),
+                FooterPart("Assistant: Auto recurring", FooterTone.NORMAL),
+            ),
+            m.footerLeft,
+        )
         assertEquals("synced 1h ago", m.footerRight)
         assertFalse(m.syncFailed)
     }
@@ -92,7 +98,7 @@ class WidgetModelTest {
         assertEquals(1f, module.progress)
         assertEquals(RowButton.NONE, module.button)
         assertEquals(
-            listOf(FooterPart("Apprentice: Free", FooterTone.IDLE), FooterPart("\n"), FooterPart("Lab Assist.: Free", FooterTone.IDLE)),
+            listOf(FooterPart("Apprentice: Free", FooterTone.IDLE), FooterPart("\n"), FooterPart("Assistant: Auto recurring", FooterTone.NORMAL)),
             m.footerLeft,
         )
         assertEquals("synced 20h ago", m.footerRight)
@@ -109,7 +115,7 @@ class WidgetModelTest {
         // Everything that was running is done; the free Star Laboratory only has its idle row.
         assertTrue(m.allRows.filter { it.kind != RowKind.IDLE }.all { it.kind == RowKind.COMPLETED })
         assertEquals(RowKind.IDLE, m.starLabRow?.kind)
-        assertEquals("Apprentice: Free\nLab Assist.: Free", m.footerLeft.joinToString("") { it.text })
+        assertEquals("Apprentice: Free\nAssistant: Free", m.footerLeft.joinToString("") { it.text })
         assertEquals("synced 30d ago", m.footerRight)
         assertNull(m.nextChangeAt?.takeIf { it < t0 + 30L * 86400 })
     }
@@ -120,6 +126,17 @@ class WidgetModelTest {
             "units":[{"data":4000023,"lvl":11,"timer":9000,"helper_recurrent":true}]}"""
         val s = (SyncLogic.apply(AppState(), text) as SyncLogic.Outcome.Synced).state
         assertEquals(listOf(FooterPart("Helpers: King · Baby Dragon")), build(100, s).footerLeft)
+    }
+
+    @Test fun nonRecurringHelperShowsAvailableIn() {
+        val text = """{"tag":"#T","timestamp":1000,
+            "helpers":[{"data":93000000,"lvl":8,"helper_cooldown":7200}],
+            "buildings":[{"data":1000011,"lvl":3,"timer":50000}]}"""
+        val s = (SyncLogic.apply(AppState(), text) as SyncLogic.Outcome.Synced).state
+        assertEquals(
+            listOf(FooterPart("Apprentice: in 2h", FooterTone.NORMAL)),
+            build(1000, s).footerLeft,
+        )
     }
 
     @Test fun noLabOrPetJobShowsIdleRows() {

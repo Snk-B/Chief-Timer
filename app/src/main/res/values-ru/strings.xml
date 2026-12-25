@@ -678,6 +678,11 @@
     <string name="glass_place_hint">Перетащите прямоугольник примерно туда, где виджет находится на главном экране.</string>
     <string name="glass_no_wallpaper">Не удалось прочитать превью обоев.</string>
     <string name="glass_place_done">Готово</string>
+    <string name="glass_pick_button">Выбрать изображение обоев вручную</string>
+    <string name="glass_pick_change">Сменить изображение</string>
+    <string name="glass_pick_clear">Как в системе</string>
+    <string name="glass_blur_crop_title">Размытие фрагмента обоев</string>
+    <string name="glass_blur_crop_desc">Встраивает размытый фрагмент обоев в фон виджета (двигается вместе с виджетом при пролистывании). В выкл. состоянии остаётся полупрозрачное стекло с чёткими краями.</string>
     <string name="war_details_ours">Атаки</string>
     <string name="war_details_theirs">Защита</string>
     <string name="war_details_none">Пока нет</string>
@@ -690,5 +695,16 @@
     <string name="next_stack_accounts_hint">Аккаунты и порядок</string>
     <string name="next_stack_choose">Выбрать</string>
     <string name="status_col_crafted_short">Созд.</string>
-    <string name="whats_new_local_body">**Chief Timer v4.5.3**\n\n### Что нового\n- **Отступы снизу в стеклянных виджетах (все виджеты):** Увеличены нижний и боковые внутренние отступы панелей и подвалов, чтобы текст помощников не прижимался к закруглённой рамке.\n- **Улучшенная читаемость кнопки «Синхр.»:** Убраны жирный шрифт и тёмная тень за тёмным текстом, повышены контрастность и плотность золотой кнопки, а иконка обновления теперь окрашивается в цвет текста во всех виджетах.</string>
+    <string name="widget_helper_avl_in">%1$s: через %2$s</string>
+    <string name="widget_helper_free">%1$s: Свободен</string>
+    <string name="widget_helper_apprentice_short">Ученик</string>
+    <string name="widget_helper_assistant_short">Помощн.</string>
+    <string name="widget_helper_recurring">%1$s: Автоповтор</string>
+    <string name="widget_stack">Стопка аккаунтов</string>
+    <string name="widget_stack_hint">Показывать по одному аккаунту. Нажмите на имя сверху, чтобы переключить.</string>
+    <string name="war_widget_attack_n">Атака %1$d</string>
+    <string name="war_vs">против</string>
+    <string name="perm_install_apps">Обновления приложения</string>
+    <string name="perm_install_apps_why">Позволяет устанавливать обновления прямо из приложения.</string>
+    <string name="whats_new_local_body">**Chief Timer v4.6.0**\n\n### Что нового\n- **Обновления виджетов CT4.5.0:** Официальный арт Строителя-гоблина, переключатель стека аккаунтов для каждого виджета, подпись повторяющихся помощников, стеклянные полосы прогресса, «Атака N против цели» в виджете войны, чистый Next Stack без стрелок, шрифт приложения в заголовках/пилюлях/подвалах и быстрая настройка с разрешением обновлений при чистой установке.\n- **Полупрозрачное стекло по умолчанию и опциональное размытие:** Frosted и Liquid Glass по умолчанию используют чёткое полупрозрачное стекло с плавной прокруткой. Размытие фрагмента обоев (с поддержкой обёрток Samsung/OEM и ручным выбором из галереи) вынесено в отдельный переключатель.\n- **Исправления Gold Pass, Хранителей и локализации:** Скидки Gold Pass и переведённые названия применены в «Куда потратить сейчас» и закреплённой очереди, Хранители переведены на бонус строителя, учтён бонус возвращения 50% в Roadmap и симуляторе стен, а в виджете «Путь к максимуму» вычитаются активные таймеры.</string>
 </resources>

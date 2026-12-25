@@ -337,16 +337,18 @@ object RoadmapPlanner {
         val isHero: Boolean,
     )
 
-    private fun scaleCost(cost: Long, percent: Int): Long {
-        val p = percent.coerceIn(0, 20)
-        if (p == 0 || cost <= 0L) return cost
-        return Math.round(cost * (100 - p) / 100.0).coerceAtLeast(1L)
+    private fun scaleCost(cost: Long, percent: Int, reEngagement: Boolean = false): Long {
+        if (cost <= 0L) return cost
+        val factor = GoldPassReduction(builderPercent = percent, reEngagement = reEngagement).effectiveFactor(percent)
+        if (factor >= 0.999999) return cost
+        return Math.round(cost * factor).coerceAtLeast(1L)
     }
 
-    private fun scaleSeconds(seconds: Long, percent: Int): Long {
-        val p = percent.coerceIn(0, 20)
-        if (p == 0 || seconds <= 0L) return seconds
-        return Math.round(seconds * (100 - p) / 100.0).coerceAtLeast(1L)
+    private fun scaleSeconds(seconds: Long, percent: Int, reEngagement: Boolean = false): Long {
+        if (seconds <= 0L) return seconds
+        val factor = GoldPassReduction(builderPercent = percent, reEngagement = reEngagement).effectiveFactor(percent)
+        if (factor >= 0.999999) return seconds
+        return Math.round(seconds * factor).coerceAtLeast(1L)
     }
 
     private fun resolveName(item: RoadItem, names: NameMap): String {
@@ -464,8 +466,8 @@ object RoadmapPlanner {
                 return ScoredCandidate(
                     copy = copy,
                     nextLevel = nextLvl,
-                    seconds = scaleSeconds(step.seconds, goldPass.builderPercent),
-                    cost = scaleCost(step.cost, goldPass.builderPercent),
+                    seconds = scaleSeconds(step.seconds, goldPass.builderPercent, goldPass.reEngagement),
+                    cost = scaleCost(step.cost, goldPass.builderPercent, goldPass.reEngagement),
                     resource = step.resource,
                     score = score,
                     reason = if (isPinned) RoadmapReason.PINNED else RoadmapReason.HERO_SLOT,
@@ -646,8 +648,8 @@ object RoadmapPlanner {
             return ScoredCandidate(
                 copy = copy,
                 nextLevel = nextLvl,
-                seconds = scaleSeconds(step.seconds, goldPass.builderPercent),
-                cost = scaleCost(step.cost, goldPass.builderPercent),
+                seconds = scaleSeconds(step.seconds, goldPass.builderPercent, goldPass.reEngagement),
+                cost = scaleCost(step.cost, goldPass.builderPercent, goldPass.reEngagement),
                 resource = step.resource,
                 score = score,
                 reason = reason,
@@ -788,8 +790,8 @@ object RoadmapPlanner {
                     fromLevel = cur,
                     toLevel = cur + 1,
                     maxLevel = item.maxLevel,
-                    seconds = scaleSeconds(step.seconds, goldPass.researchPercent),
-                    cost = scaleCost(step.cost, goldPass.researchPercent),
+                    seconds = scaleSeconds(step.seconds, goldPass.researchPercent, goldPass.reEngagement),
+                    cost = scaleCost(step.cost, goldPass.researchPercent, goldPass.reEngagement),
                     resource = step.resource,
                     reason = if (item.group == 'x') RoadmapReason.OFFENSE_CORE else RoadmapReason.BALANCED_STEP,
                 )
@@ -841,8 +843,8 @@ object RoadmapPlanner {
                         RoadmapRule.WallOverflowRule(
                             count = countAtMin,
                             level = minLvl,
-                            unitCost = scaleCost(rawWallCost, goldPass.builderPercent),
-                            goldPassPct = goldPass.builderPercent,
+                            unitCost = scaleCost(rawWallCost, goldPass.builderPercent, goldPass.reEngagement),
+                            goldPassPct = goldPass.effectivePercent(goldPass.builderPercent),
                         ),
                     )
                 }
@@ -853,7 +855,7 @@ object RoadmapPlanner {
                 .mapNotNull { item ->
                     val cur = item.lowest.coerceAtLeast(0)
                     val sec = data.items[item.id]?.steps?.getOrNull(cur)?.seconds ?: return@mapNotNull null
-                    Triple(resolveName(item, names), cur + 1, scaleSeconds(sec, goldPass.builderPercent))
+                    Triple(resolveName(item, names), cur + 1, scaleSeconds(sec, goldPass.builderPercent, goldPass.reEngagement))
                 }
                 .maxByOrNull { it.third }
 
@@ -862,7 +864,7 @@ object RoadmapPlanner {
                 .mapNotNull { item ->
                     val cur = item.lowest.coerceAtLeast(0)
                     val sec = data.items[item.id]?.steps?.getOrNull(cur)?.seconds ?: return@mapNotNull null
-                    Triple(resolveName(item, names), cur + 1, scaleSeconds(sec, goldPass.builderPercent))
+                    Triple(resolveName(item, names), cur + 1, scaleSeconds(sec, goldPass.builderPercent, goldPass.reEngagement))
                 }
                 .maxByOrNull { it.third }
 

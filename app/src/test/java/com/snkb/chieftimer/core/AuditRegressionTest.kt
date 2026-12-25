@@ -90,7 +90,7 @@ class AuditRegressionTest {
         assertEquals(450L, gp.reduce(1_000L, JobCategory.LAB))     // 0.9 * 0.5 = 0.45
         assertEquals(1_000L, gp.reduce(1_000L, JobCategory.BB_BUILDER))
         assertEquals(1_000L, gp.reduce(1_000L, JobCategory.STAR_LAB))
-        assertEquals(0.45, gp.factorForGroup('g'), 0.0001)
+        assertEquals(0.40, gp.factorForGroup('g'), 0.0001) // Guardians use builder boost
         assertEquals(0.45, gp.factorForGroup('p'), 0.0001)
         assertEquals(1.0, gp.factorForGroup('e'), 0.0001)
     }

@@ -1041,7 +1041,8 @@
     <string name="widget_helper_avl_in">%1$s: in %2$s</string>
     <string name="widget_helper_free">%1$s: Free</string>
     <string name="widget_helper_apprentice_short">Apprentice</string>
-    <string name="widget_helper_assistant_short">Lab Assist.</string>
+    <string name="widget_helper_assistant_short">Assistant</string>
+    <string name="widget_helper_recurring">%1$s: Auto recurring</string>
     <string name="account_avatar_title">Profile picture</string>
     <string name="account_avatar_default">Town Hall</string>
     <string name="account_alerts_muted">Alerts muted</string>
@@ -1204,6 +1205,11 @@
     <string name="glass_place_hint">Drag the rectangle to roughly where this widget sits on your home screen.</string>
     <string name="glass_no_wallpaper">Could not read wallpaper preview.</string>
     <string name="glass_place_done">Done</string>
+    <string name="glass_pick_button">Pick wallpaper image manually</string>
+    <string name="glass_pick_change">Change image</string>
+    <string name="glass_pick_clear">Use system</string>
+    <string name="glass_blur_crop_title">Static wallpaper blur</string>
+    <string name="glass_blur_crop_desc">Bakes a blurred crop of your wallpaper behind the widget (moves with the widget when swiping pages). Off keeps translucent glass with sharper borders.</string>
     <string name="war_details_ours">Attacks</string>
     <string name="war_details_theirs">Defenses</string>
     <string name="war_details_none">None yet</string>
@@ -1216,5 +1222,11 @@
     <string name="next_stack_accounts_hint">Accounts &amp; order</string>
     <string name="next_stack_choose">Choose</string>
     <string name="status_col_crafted_short">Crafted</string>
-    <string name="whats_new_local_body">**Chief Timer v4.5.3**\n\n### What\'s New\n- **Glass Widget Bottom Clearance (All Widgets):** Increased bottom and side inner padding across Frosted &amp; Liquid Glass panels and widget footers so helper labels and sync timestamps sit cleanly inside the rounded corners.\n- **Crisper Sync Button Readability:** Removed bold weight and dark drop shadow behind dark text on the Sync button, boosted gold glass button opacity and ink contrast, and tinted the refresh icon dynamically to match the button text across all widgets.</string>
+    <string name="widget_stack">Stack accounts</string>
+    <string name="widget_stack_hint">Show one account at a time. Tap the name at the top to switch to the next one.</string>
+    <string name="war_widget_attack_n">Attack %1$d</string>
+    <string name="war_vs">vs</string>
+    <string name="perm_install_apps">App updates</string>
+    <string name="perm_install_apps_why">Lets the app install its own updates from inside the app.</string>
+    <string name="whats_new_local_body">**Chief Timer v4.6.0**\n\n### What\'s New\n- **CT4.5.0 Widget Upgrades:** Official Goblin Builder portrait, per-widget account stacking toggle, recurring helper footer, glass progress bars, \"Attack N vs Target\" in the War Widget, cleaner arrow-free Next Stack, consistent app font rendering across headers/pills/footers, and fresh-install Quick Setup with in-app updates permission.\n- **Translucent Glass Default &amp; Opt-in Blur Crop:** Frosted &amp; Liquid Glass now default to crisp translucent vector glass with sharper borders and smooth page scrolling. Static wallpaper blur (with Samsung/OEM wrapper support + manual gallery image picker) is available as an opt-in switch.\n- **Gold Pass, Guardians &amp; Localization Fixes:** Applied Gold Pass discounts and localized names to Where to spend now and the Pinned Queue, moved Guardians to Builder boost, synced the 50% Re-engagement boost in Roadmap &amp; Wall Simulator, and subtracted active timers in the Road to Max widget.</string>
 </resources>

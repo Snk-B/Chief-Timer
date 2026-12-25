@@ -1043,7 +1043,8 @@
     <string name="widget_helper_avl_in">%1$s: em %2$s</string>
     <string name="widget_helper_free">%1$s: Livre</string>
     <string name="widget_helper_apprentice_short">Aprendiz</string>
-    <string name="widget_helper_assistant_short">Assist. Lab</string>
+    <string name="widget_helper_assistant_short">Assist.</string>
+    <string name="widget_helper_recurring">%1$s: Recorrente</string>
     <string name="account_avatar_title">Foto de perfil</string>
     <string name="account_avatar_default">Centro de Vila</string>
     <string name="account_alerts_muted">Alertas silenciados</string>
@@ -1206,6 +1207,11 @@
     <string name="glass_place_hint">Arraste o retângulo para a área aproximada onde este widget fica na tela inicial.</string>
     <string name="glass_no_wallpaper">Não foi possível ler a prévia do papel de parede.</string>
     <string name="glass_place_done">Concluir</string>
+    <string name="glass_pick_button">Escolher imagem do papel de parede</string>
+    <string name="glass_pick_change">Trocar imagem</string>
+    <string name="glass_pick_clear">Usar sistema</string>
+    <string name="glass_blur_crop_title">Desfoque com recorte do fundo</string>
+    <string name="glass_blur_crop_desc">Usa um recorte desfocado fixo do papel de parede no widget (acompanha o widget ao rolar telas). Desligado mantém o vidro translúcido com bordas nítidas.</string>
     <string name="war_details_ours">Ataques</string>
     <string name="war_details_theirs">Defesas</string>
     <string name="war_details_none">Nenhum ainda</string>
@@ -1218,5 +1224,11 @@
     <string name="next_stack_accounts_hint">Contas e ordem</string>
     <string name="next_stack_choose">Escolher</string>
     <string name="status_col_crafted_short">Criadas</string>
-    <string name="whats_new_local_body">**Chief Timer v4.5.3**\n\n### Novidades\n- **Espaçamento inferior nos widgets de vidro (todos os widgets):** Aumentado o padding interno inferior e lateral dos painéis Vidro Fosco e Liquid Glass e dos rodapés, afastando os textos de ajudantes e sincronização da borda arredondada.\n- **Botão Sincronizar mais legível:** Removido o negrito e a sombra escura borrada atrás do texto escuro, reforçada a opacidade do botão dourado de vidro e o contraste da fonte, e aplicada cor dinâmica ao ícone de atualizar em todos os widgets.</string>
+    <string name="widget_stack">Empilhar contas</string>
+    <string name="widget_stack_hint">Mostra uma conta por vez. Toque no nome no topo para alternar para a próxima.</string>
+    <string name="war_widget_attack_n">Ataque %1$d</string>
+    <string name="war_vs">vs</string>
+    <string name="perm_install_apps">Atualizações do app</string>
+    <string name="perm_install_apps_why">Permite que o app instale suas próprias atualizações diretamente por dentro dele.</string>
+    <string name="whats_new_local_body">**Chief Timer v4.6.0**\n\n### Novidades\n- **Melhorias CT4.5.0 nos widgets:** Arte oficial do Construtor Goblin, chave \"Empilhar contas\" por widget, rodapé de ajudante recorrente, barras de progresso em vidro, \"Ataque N vs Alvo\" no widget de Guerra, Pilha Próximo livre sem setas, fonte do app em cabeçalhos/pílulas/rodapés e Configuração Rápida em instalação limpa com permissão de atualizações do app.\n- **Vidro translúcido por padrão e recorte opcional:** Vidro Fosco e Liquid Glass voltam a usar vidro translúcido com bordas nítidas e rolagem suave. O desfoque com recorte do papel de parede (com suporte a wrappers Samsung/OEM e seletor manual da galeria) ficou disponível em uma chavinha opcional.\n- **Correções de Bilhete Dourado, Guardiões e tradução:** Descontos do Bilhete Dourado e nomes traduzidos aplicados em Onde gastar agora e na Fila fixada, Guardiões corrigidos para bônus de Construtor, Reengajamento (-50%) sincronizado no Roadmap e Simulador de Muros, e timers ativos descontados no widget Rumo ao máximo.</string>
 </resources>

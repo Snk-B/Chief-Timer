@@ -29,9 +29,9 @@ data class GoldPassReduction(
     fun effectivePercent(percent: Int): Int =
         Math.round((1.0 - effectiveFactor(percent)) * 100.0).toInt()
 
-    /** Multiplicative factor for a Status group (`'g'`, `'l'`, `'x'`, `'m'`, `'p'` -> research; `'e'` -> 1.0; others -> builder). */
+    /** Multiplicative factor for a Status group (`'l'`, `'x'`, `'m'`, `'p'` -> research; `'e'` -> 1.0; others incl. `'g'` -> builder). */
     fun factorForGroup(group: Char): Double = when (group) {
-        'g', 'l', 'x', 'm', 'p' -> effectiveFactor(researchPercent)
+        'l', 'x', 'm', 'p' -> effectiveFactor(researchPercent)
         'e' -> 1.0
         else -> effectiveFactor(builderPercent)
     }

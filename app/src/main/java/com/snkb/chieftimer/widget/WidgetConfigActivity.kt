@@ -99,12 +99,13 @@ class WidgetConfigActivity : ComponentActivity() {
                     WidgetConfigScreen(
                         appWidgetId = appWidgetId,
                         onThemePreviewChange = { previewTheme = it },
-                        onSave = { tag, style, theme ->
+                        onSave = { tag, style, theme, stackEnabled ->
                             val repo = StateRepository(this@WidgetConfigActivity)
                             lifecycleScope.launch {
                                 repo.setWidgetAccount(appWidgetId, tag)
                                 repo.setWidgetTheme(appWidgetId, theme)
                                 repo.setWidgetStyle(appWidgetId, style)
+                                WidgetStack.setEnabled(this@WidgetConfigActivity, appWidgetId, stackEnabled)
                                 WidgetUpdater.updateAll(this@WidgetConfigActivity, "config")
                                 val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
                                 setResult(RESULT_OK, resultValue)
@@ -123,7 +124,7 @@ class WidgetConfigActivity : ComponentActivity() {
 private fun WidgetConfigScreen(
     appWidgetId: Int,
     onThemePreviewChange: (String) -> Unit,
-    onSave: (String, String, String) -> Unit,
+    onSave: (String, String, String, Boolean) -> Unit,
     onCancel: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -133,6 +134,7 @@ private fun WidgetConfigScreen(
     var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedStyle by rememberSaveable { mutableStateOf(StateRepository.WIDGET_STYLE_LIST) }
     var selectedTheme by rememberSaveable { mutableStateOf(ChiefThemeMode.CLASH.key) }
+    var stackEnabled by rememberSaveable { mutableStateOf(WidgetStack.enabled(context, appWidgetId)) }
 
     LaunchedEffect(appWidgetId) {
         val existingStyle = repo.getWidgetStyle(appWidgetId)
@@ -259,6 +261,36 @@ private fun WidgetConfigScreen(
                     }
                 }
 
+                if (accounts.size > 1) {
+                    item {
+                        TavernStoneCard {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    ClashOutlinedText(
+                                        text = stringResource(R.string.widget_stack),
+                                        fontSize = 15.5.sp,
+                                        color = TavernGold,
+                                        strokeWidth = 4.2f,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.widget_stack_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                androidx.compose.material3.Switch(
+                                    checked = stackEnabled,
+                                    onCheckedChange = { stackEnabled = it },
+                                )
+                            }
+                        }
+                    }
+                }
+
                 item {
                     TavernStoneCard {
                         ClashOutlinedText(
@@ -295,7 +327,7 @@ private fun WidgetConfigScreen(
                     ClashOutlinedText(stringResource(R.string.action_cancel), fontSize = 14.sp)
                 }
                 Clash3DButton(
-                    onClick = { selectedTag?.let { onSave(it, selectedStyle, selectedTheme) } },
+                    onClick = { selectedTag?.let { onSave(it, selectedStyle, selectedTheme, stackEnabled) } },
                     enabled = selectedTag != null,
                     style = ClashButtonStyle.GREEN,
                     modifier = Modifier.weight(1f),

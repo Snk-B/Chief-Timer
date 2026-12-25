@@ -59,6 +59,8 @@ class ChiefWidgetReceiver : AppWidgetProvider() {
             val repo = StateRepository(context.applicationContext)
             for (id in appWidgetIds) {
                 repo.removeWidgetAccount(id)
+                WidgetStack.forget(context.applicationContext, id)
+                WidgetGlass.forget(context.applicationContext, id)
             }
         }
     }
@@ -479,13 +481,19 @@ object WidgetUpdater {
 
             val manager = AppWidgetManager.getInstance(app)
             val ids = widgetIds(app)
+            val nextUpdates = mutableListOf<Long>()
+            NextFreeWidgetUpdater.pendingEdge?.let { nextUpdates.add(it) }
+            NextStackUpdater.pendingEdge?.let { nextUpdates.add(it) }
             if (ids.isEmpty()) {
-                WidgetAlarm.cancelRedraw(app)
+                if (nextUpdates.isNotEmpty()) {
+                    WidgetAlarm.scheduleRedraw(app, nextUpdates.minOrNull(), wakeup = false)
+                } else {
+                    WidgetAlarm.cancelRedraw(app)
+                }
                 return roadCount + roadmapCount + overviewCount + nextFreeCount + nextStackCount
             }
 
             val renderer = WidgetRenderer(app)
-            val nextUpdates = mutableListOf<Long>()
             val fallbackTag = selectedTag ?: accounts.firstOrNull()?.tag
 
             for (id in ids) {
@@ -512,7 +520,7 @@ object WidgetUpdater {
                     WidgetModelBuilder.build(state, settings, names, timesData, now, tag ?: "", theme, widgetText, GoldPassStore.reduction(app, tag))
                 }
                 val style = repo.getWidgetStyle(id)
-                val multi = accounts.size > 1
+                val multi = accounts.size > 1 && WidgetStack.enabled(app, id)
                 try {
                     manager.updateAppWidget(id, renderer.render(model, settings.liveCountdown, manager.getAppWidgetOptions(id), style, id, multi))
                 } catch (e: RuntimeException) {

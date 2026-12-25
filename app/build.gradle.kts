@@ -31,8 +31,8 @@ android {
         // GitHub Actions passes the next release number (-PappVersionName=2.4 -PappVersionCode=204, from the
         // newest CT tag), so dev and release builds count upward together. The values below are only used
         // Releases are named CT<versionName> (CT2.4 ... CT4.3.0, CT4.3.1).
-        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 40503
-        versionName = (findProperty("appVersionName") as String?) ?: "4.5.3"
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 40600
+        versionName = (findProperty("appVersionName") as String?) ?: "4.6.0"
         // Shown in crash reports (crash/CrashReporter.kt). R8 runs without obfuscation (-dontobfuscate).
         manifestPlaceholders["r8"] = "on (no-obfuscate)"
 

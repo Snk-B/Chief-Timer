@@ -323,8 +323,8 @@ data class RoadToMax(
 
     /**
      * Returns a view of totals reduced by the player's active [GoldPassReduction].
-     * Builder discount applies to buildings, army, resources, defences, crafted, traps, heroes, supercharge, walls, TH;
-     * Research discount applies to troops, darkTroops, spells, siege, squads, pets, and guardians; Equipment ores and Helpers receive 0%.
+     * Builder discount applies to buildings, army, resources, defences, crafted, traps, guardians, heroes, supercharge, walls, TH;
+     * Research discount applies to troops, darkTroops, spells, siege, squads, and pets; Equipment ores and Helpers receive 0%.
      */
     fun withGoldPass(gp: GoldPassReduction): RoadToMax {
         val bf = gp.effectiveFactor(gp.builderPercent)
@@ -344,7 +344,7 @@ data class RoadToMax(
             traps = traps.scaledFactor(bf),
             supercharge = supercharge.scaledFactor(bf),
             townHallUpgrade = townHallUpgrade.scaledFactor(bf),
-            guardians = guardians.scaledFactor(rf),
+            guardians = guardians.scaledFactor(bf),
             troops = troops.scaledFactor(rf),
             darkTroops = darkTroops.scaledFactor(rf),
             spells = spells.scaledFactor(rf),

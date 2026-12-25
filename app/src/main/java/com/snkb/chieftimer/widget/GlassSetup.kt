@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.snkb.chieftimer.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -100,23 +103,117 @@ fun WallpaperAccessBlock(onChanged: () -> Unit) {
 fun GlassSetup(appWidgetId: Int, theme: String?) {
     if (!WidgetGlass.isGlass(theme)) return
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { tick++ } }
     var placing by remember { mutableStateOf(false) }
+    var busyPicking by remember { mutableStateOf(false) }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            busyPicking = true
+            scope.launch {
+                withContext(Dispatchers.IO) { WidgetGlass.saveCustomWallpaper(context, uri) }
+                busyPicking = false
+                tick++
+            }
+        }
+    }
+    val blurEnabled = remember(tick) { WidgetGlass.useWallpaperBlur(context) }
     val granted = remember(tick) { WidgetGlass.hasAccess(context) }
     val skipped = remember(tick) { WidgetGlass.skipped(context) }
+    val hasCustom = remember(tick) { WidgetGlass.hasCustomWallpaper(context) }
+    val live by produceState(initialValue = false, tick, blurEnabled, granted, hasCustom) {
+        value = withContext(Dispatchers.IO) {
+            if (!blurEnabled || hasCustom) false else WidgetGlass.isLive(context)
+        }
+    }
     val grant = rememberWallpaperGrant { tick++ }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        when {
-            !granted && !skipped -> WallpaperAccessBlock { tick++ }
-            !granted -> OutlinedButton(onClick = grant, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.perm_wallpaper))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.glass_blur_crop_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.glass_blur_crop_desc), style = MaterialTheme.typography.bodySmall)
             }
-            WidgetGlass.isLive(context) -> Text(stringResource(R.string.glass_live_note), style = MaterialTheme.typography.bodySmall)
-            else -> if (appWidgetId > 0) {
-                OutlinedButton(onClick = { placing = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.glass_place_button))
+            Switch(
+                checked = blurEnabled,
+                onCheckedChange = {
+                    WidgetGlass.setUseWallpaperBlur(context, it)
+                    tick++
+                },
+            )
+        }
+        if (blurEnabled) when {
+            hasCustom -> {
+                if (appWidgetId > 0) {
+                    OutlinedButton(onClick = { placing = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.glass_place_button))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { pickImage.launch("image/*") },
+                        enabled = !busyPicking,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.glass_pick_change))
+                    }
+                    TextButton(
+                        onClick = { WidgetGlass.clearCustomWallpaper(context); tick++ },
+                        enabled = !busyPicking,
+                    ) {
+                        Text(stringResource(R.string.glass_pick_clear))
+                    }
+                }
+            }
+            !granted && !skipped -> {
+                WallpaperAccessBlock { tick++ }
+                OutlinedButton(
+                    onClick = { pickImage.launch("image/*") },
+                    enabled = !busyPicking,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.glass_pick_button))
+                }
+            }
+            !granted -> {
+                OutlinedButton(onClick = grant, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.perm_wallpaper))
+                }
+                OutlinedButton(
+                    onClick = { pickImage.launch("image/*") },
+                    enabled = !busyPicking,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.glass_pick_button))
+                }
+            }
+            live -> {
+                Text(stringResource(R.string.glass_live_note), style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    onClick = { pickImage.launch("image/*") },
+                    enabled = !busyPicking,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.glass_pick_button))
+                }
+            }
+            else -> {
+                if (appWidgetId > 0) {
+                    OutlinedButton(onClick = { placing = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.glass_place_button))
+                    }
+                }
+                TextButton(
+                    onClick = { pickImage.launch("image/*") },
+                    enabled = !busyPicking,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.glass_pick_button))
                 }
             }
         }
@@ -139,6 +236,12 @@ private fun GlassPlaceDialog(appWidgetId: Int, onClose: () -> Unit) {
     val wallpaper by produceState<ImageBitmap?>(null) {
         value = withContext(Dispatchers.IO) { WidgetGlass.wallpaper(context)?.asImageBitmap() }
     }
+    val wp = wallpaper
+    val wide = wp != null && WidgetGlass.isWide(context, wp.width, wp.height)
+    val cover = if (wp != null) maxOf(sW / wp.width, sH / wp.height) else 1f
+    val bw = if (wp != null) (wDp * dm.density / (wp.width * cover)).coerceIn(0.03f, 1f) else 0.3f
+    val bh = if (wp != null) (hDp * dm.density / (wp.height * cover)).coerceIn(0.03f, 1f) else 0.3f
+    var wall by remember { mutableStateOf(WidgetGlass.placeWall(context, appWidgetId)) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.glass_place_title)) },
@@ -146,35 +249,70 @@ private fun GlassPlaceDialog(appWidgetId: Int, onClose: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.glass_place_hint), style = MaterialTheme.typography.bodySmall)
                 val density = LocalDensity.current
-                BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    val boxH = 380.dp
-                    val boxW = minOf(maxWidth, boxH * (sW / sH))
-                    val pxW = with(density) { boxW.toPx() }
-                    val pxH = with(density) { (boxW * (sH / sW)).toPx() }
-                    Box(
-                        Modifier
-                            .size(boxW, boxW * (sH / sW))
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.DarkGray)
-                            .pointerInput(Unit) {
-                                detectDragGestures { change, drag ->
-                                    change.consume()
-                                    fx = (fx + drag.x / pxW).coerceIn(0f, 1f - fw)
-                                    fy = (fy + drag.y / pxH).coerceIn(0f, 1f - fh)
-                                }
-                            },
-                    ) {
-                        wallpaper?.let {
-                            Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        }
+                if (wide && wp != null) {
+                    val ratio = wp.width.toFloat() / wp.height
+                    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        val boxH = 380.dp
+                        val boxW = minOf(maxWidth, boxH * ratio)
+                        val pxW = with(density) { boxW.toPx() }
+                        val pxH = pxW / ratio
+                        val pos = wall ?: (((1f - bw) / 2f) to ((1f - bh) / 2f))
                         Box(
                             Modifier
-                                .offset { IntOffset((fx * pxW).roundToInt(), (fy * pxH).roundToInt()) }
-                                .size(with(density) { (fw * pxW).toDp() }, with(density) { (fh * pxH).toDp() })
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.White.copy(alpha = 0.22f))
-                                .border(2.dp, Color.White, RoundedCornerShape(6.dp)),
-                        )
+                                .size(boxW, boxW / ratio)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.DarkGray)
+                                .pointerInput(Unit) {
+                                    detectDragGestures { change, drag ->
+                                        change.consume()
+                                        val cur = wall ?: (((1f - bw) / 2f) to ((1f - bh) / 2f))
+                                        wall = (cur.first + drag.x / pxW).coerceIn(0f, 1f - bw) to
+                                            (cur.second + drag.y / pxH).coerceIn(0f, 1f - bh)
+                                    }
+                                },
+                        ) {
+                            Image(wp, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
+                            Box(
+                                Modifier
+                                    .offset { IntOffset((pos.first * pxW).roundToInt(), (pos.second * pxH).roundToInt()) }
+                                    .size(with(density) { (bw * pxW).toDp() }, with(density) { (bh * pxH).toDp() })
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .border(2.dp, Color.White, RoundedCornerShape(6.dp)),
+                            )
+                        }
+                    }
+                } else {
+                    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        val boxH = 380.dp
+                        val boxW = minOf(maxWidth, boxH * (sW / sH))
+                        val pxW = with(density) { boxW.toPx() }
+                        val pxH = with(density) { (boxW * (sH / sW)).toPx() }
+                        Box(
+                            Modifier
+                                .size(boxW, boxW * (sH / sW))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.DarkGray)
+                                .pointerInput(Unit) {
+                                    detectDragGestures { change, drag ->
+                                        change.consume()
+                                        fx = (fx + drag.x / pxW).coerceIn(0f, 1f - fw)
+                                        fy = (fy + drag.y / pxH).coerceIn(0f, 1f - fh)
+                                    }
+                                },
+                        ) {
+                            wallpaper?.let {
+                                Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            }
+                            Box(
+                                Modifier
+                                    .offset { IntOffset((fx * pxW).roundToInt(), (fy * pxH).roundToInt()) }
+                                    .size(with(density) { (fw * pxW).toDp() }, with(density) { (fh * pxH).toDp() })
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .border(2.dp, Color.White, RoundedCornerShape(6.dp)),
+                            )
+                        }
                     }
                 }
                 if (wallpaper == null) {
@@ -183,7 +321,17 @@ private fun GlassPlaceDialog(appWidgetId: Int, onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { WidgetGlass.setPlace(context, appWidgetId, fx, fy); onClose() }) {
+            TextButton(
+                onClick = {
+                    if (wide) {
+                        val w = wall ?: (((1f - bw) / 2f) to ((1f - bh) / 2f))
+                        WidgetGlass.setPlaceWall(context, appWidgetId, w.first, w.second)
+                    } else {
+                        WidgetGlass.setPlace(context, appWidgetId, fx, fy)
+                    }
+                    onClose()
+                },
+            ) {
                 Text(stringResource(R.string.glass_place_done))
             }
         },

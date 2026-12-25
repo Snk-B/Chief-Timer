@@ -247,6 +247,10 @@ internal fun RoadToMaxCard(
     val hasBb = bbRoad != null
     val effectiveTab = if (villageTab == 1 && hasBb) 1 else 0
     val data = loaded.data
+    val spendNames = remember(context, version) { Names.get(context) }
+    val spendByResource = remember(road, data, activeGp, spendNames) {
+        StrategyPlanner.topSpendRecommendations(road, data, spendNames, goldPass = activeGp)
+    }
     val doneFraction = road.overallDone(includeWalls)
     val dayUnit = stringResource(R.string.time_day_short)
     val n = builders.coerceAtLeast(1)
@@ -403,6 +407,8 @@ internal fun RoadToMaxCard(
             item(key = "road_queue") {
                 UpgradeQueueCard(
                     queue = queue,
+                    data = data,
+                    goldPass = activeGp,
                     dayUnit = dayUnit,
                     onMoveUp = { idx -> UpgradeQueueStore.moveUp(context, gpTag, idx) },
                     onRemove = { idx -> UpgradeQueueStore.removeAt(context, gpTag, idx) },
@@ -581,10 +587,10 @@ internal fun RoadToMaxCard(
             }
         }
 
-        if (loaded.spendByResource.isNotEmpty()) {
+        if (spendByResource.isNotEmpty()) {
             item(key = "road_spend_now") {
             SpendNowCard(
-                recommendations = loaded.spendByResource,
+                recommendations = spendByResource,
                 dayUnit = dayUnit,
                 accountTag = gpTag,
                 queueVersion = queueVersion,
@@ -996,7 +1002,7 @@ internal fun RoadToMaxCard(
                     {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             WallTierBreakdownTable(road = road, data = data, builderFactor = activeGp.effectiveFactor(activeGp.builderPercent))
-                            WallLootSimulator(road = road, data = data, builderPercent = wallBp)
+                            WallLootSimulator(road = road, data = data, builderPercent = wallBp, reEngagement = activeGp.reEngagement)
                         }
                     }
                 } else null,
@@ -1228,6 +1234,9 @@ internal fun RoadToMaxCard(
             item(key = "road_queue") {
                 UpgradeQueueCard(
                     queue = queue,
+                    data = data,
+                    goldPass = GoldPassReduction.NONE,
+                    isBuilderBase = true,
                     dayUnit = dayUnit,
                     onMoveUp = { idx -> UpgradeQueueStore.moveUp(context, gpTag, idx) },
                     onRemove = { idx -> UpgradeQueueStore.removeAt(context, gpTag, idx) },
@@ -1543,13 +1552,18 @@ internal fun RoadToMaxCard(
 @Composable
 private fun UpgradeQueueCard(
     queue: List<QueuedUpgrade>,
+    data: MaxData,
+    goldPass: GoldPassReduction = GoldPassReduction.NONE,
+    isBuilderBase: Boolean = false,
     dayUnit: String,
     onMoveUp: (Int) -> Unit,
     onRemove: (Int) -> Unit,
     onClear: () -> Unit,
     onSelectItem: (Int) -> Unit,
 ) {
+    val context = LocalContext.current
     val pal = LocalChiefPalette.current
+    val queueNames = remember(context) { Names.get(context) }
     TavernStoneCard(contentPadding = PaddingValues(14.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1582,6 +1596,21 @@ private fun UpgradeQueueCard(
             )
         }
         queue.forEachIndexed { index, q ->
+            val def = data.items[q.id]
+            val step = def?.steps?.getOrNull(q.targetLevel - 1)
+            val factor = when {
+                isBuilderBase || def == null || def.kind == 'e' -> 1.0
+                def.kind == 'l' || def.kind == 'p' -> goldPass.effectiveFactor(goldPass.researchPercent)
+                else -> goldPass.effectiveFactor(goldPass.builderPercent)
+            }
+            val liveCost = step?.cost?.let { c ->
+                if (c > 0L && factor < 0.999999) Math.round(c * factor).coerceAtLeast(1L) else c
+            } ?: q.cost
+            val liveSeconds = step?.seconds?.let { s ->
+                if (s > 0L && factor < 0.999999) Math.round(s * factor).coerceAtLeast(1L) else s
+            } ?: q.seconds
+            val liveResource = step?.resource ?: q.resource
+            val liveName = queueNames.name(q.id).takeUnless { it.startsWith("#") } ?: q.name
             val bmp = rememberGameIcon(q.id, q.targetLevel, 36.dp)
             Row(
                 modifier = Modifier
@@ -1601,7 +1630,7 @@ private fun UpgradeQueueCard(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "${q.name} ➛ ${q.targetLevel}",
+                        text = "$liveName ➛ ${q.targetLevel}",
                         style = MaterialTheme.typography.titleSmall,
                         color = Color.White,
                         maxLines = 1,
@@ -1611,20 +1640,20 @@ private fun UpgradeQueueCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (q.seconds > 0L) {
+                        if (liveSeconds > 0L) {
                             Text(
-                                text = formatDuration(q.seconds, dayUnit),
+                                text = formatDuration(liveSeconds, dayUnit),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (q.cost > 0L) {
-                            val resIcon = when (q.resource) {
+                        if (liveCost > 0L) {
+                            val resIcon = when (liveResource) {
                                 1, 5 -> R.drawable.road_elixir
                                 2 -> R.drawable.road_dark_elixir
                                 else -> R.drawable.road_gold
                             }
-                            RoadCostChip(resIcon, q.cost)
+                            RoadCostChip(resIcon, liveCost)
                         }
                     }
                 }
@@ -2632,11 +2661,11 @@ private fun ItemList(
 }
 
 @Composable
-private fun WallLootSimulator(road: RoadToMax, data: MaxData, builderPercent: Int) {
+private fun WallLootSimulator(road: RoadToMax, data: MaxData, builderPercent: Int, reEngagement: Boolean = false) {
     val pal = LocalChiefPalette.current
     var millions by rememberSaveable { mutableIntStateOf(10) }
-    val sim = remember(road, data, millions, builderPercent) {
-        StrategyPlanner.simulateWallsForLoot(road, data, millions * 1_000_000L, builderPercent)
+    val sim = remember(road, data, millions, builderPercent, reEngagement) {
+        StrategyPlanner.simulateWallsForLoot(road, data, millions * 1_000_000L, builderPercent, reEngagement)
     }
     Column(
         modifier = Modifier
@@ -2830,7 +2859,7 @@ private fun ItemSheet(
     val steps = itemDef?.steps.orEmpty()
     val scSteps = itemDef?.superchargeSteps.orEmpty().filter { it.townHall <= townHall }
     val floor = if (item.group in setOf('l', 'x', 'm', 'e') || (isBuilderBase && item.group == 'h')) 1 else 0
-    val isResearchItem = item.group in setOf('l', 'x', 'm', 'p', 'g')
+    val isResearchItem = item.group in setOf('l', 'x', 'm', 'p')
     val factor = if (isBuilderBase || item.group == 'e') 1.0 else if (isResearchItem) goldPass.effectiveFactor(goldPass.researchPercent) else goldPass.effectiveFactor(goldPass.builderPercent)
     val left = remember(item, data, floor, factor) {
         var t = RoadTotals()

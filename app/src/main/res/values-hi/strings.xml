@@ -623,6 +623,11 @@
     <string name="glass_place_hint">आयत को अपनी होम स्क्रीन पर विजेट की अनुमानित जगह पर खींचें।</string>
     <string name="glass_no_wallpaper">वॉलपेपर प्रीव्यू नहीं पढ़ा जा सका।</string>
     <string name="glass_place_done">हो गया</string>
+    <string name="glass_pick_button">वॉलपेपर छवि मैन्युअल रूप से चुनें</string>
+    <string name="glass_pick_change">छवि बदलें</string>
+    <string name="glass_pick_clear">सिस्टम उपयोग करें</string>
+    <string name="glass_blur_crop_title">स्थिर वॉलपेपर ब्लर</string>
+    <string name="glass_blur_crop_desc">विजेट के पीछे वॉलपेपर का धुंधला हिस्सा लगाता है (पेज स्वाइप करते समय विजेट के साथ चलता है)। बंद रखने पर स्पष्ट किनारों वाला पारदर्शी ग्लास रहता है।</string>
     <string name="war_details_ours">हमले</string>
     <string name="war_details_theirs">बचाव</string>
     <string name="war_details_none">अभी कोई नहीं</string>
@@ -635,5 +640,16 @@
     <string name="next_stack_accounts_hint">खाते और क्रम</string>
     <string name="next_stack_choose">चुनें</string>
     <string name="status_col_crafted_short">निर्मित</string>
-    <string name="whats_new_local_body">**Chief Timer v4.5.3**\n\n### नया क्या है\n- **ग्लास विजेट निचली दूरी (सभी विजेट्स):** फ्रॉस्टेड व लिक्विड ग्लास पैनल और फुटर में निचली व साइड पैडिंग बढ़ाई गई ताकि टेक्स्ट गोल कोनों से टकराए नहीं।\n- **सिंक बटन की बेहतर स्पष्टता:** सिंक बटन से बोल्ड और धुंधली परछाई हटाई गई, गोल्ड बैकग्राउंड और टेक्स्ट कॉन्ट्रास्ट बढ़ाया गया, तथा रिफ्रेश आइकन का रंग टेक्स्ट के अनुसार डायनेमिक किया गया।</string>
+    <string name="widget_helper_avl_in">%1$s: %2$s में</string>
+    <string name="widget_helper_free">%1$s: खाली</string>
+    <string name="widget_helper_apprentice_short">अप्रेंटिस</string>
+    <string name="widget_helper_assistant_short">सहायक</string>
+    <string name="widget_helper_recurring">%1$s: स्वतः दोहराव</string>
+    <string name="widget_stack">खाते स्टैक करें</string>
+    <string name="widget_stack_hint">एक बार में एक खाता दिखाएँ। अगले खाते पर जाने के लिए ऊपर नाम पर टैप करें।</string>
+    <string name="war_widget_attack_n">हमला %1$d</string>
+    <string name="war_vs">बनाम</string>
+    <string name="perm_install_apps">ऐप अपडेट</string>
+    <string name="perm_install_apps_why">ऐप को अपने अंदर से ही अपडेट इंस्टॉल करने की अनुमति देता है।</string>
+    <string name="whats_new_local_body">**Chief Timer v4.6.0**\n\n### नया क्या है\n- **CT4.5.0 विजेट अपग्रेड:** आधिकारिक गोब्लिन बिल्डर आर्ट, प्रति विजेट \"अकाउंट स्टैक\" स्विच, आवर्ती हेल्पर फ़ुटर, ग्लास प्रोग्रेस बार, वॉर विजेट में \"हमला N बनाम लक्ष्य\", तीरों के बिना साफ Next Stack, हेडर/पिल/फ़ुटर में ऐप फ़ॉन्ट और फ़्रेश इंस्टॉल पर ऐप अपडेट अनुमति के साथ क्विक सेटअप।\n- **पारदर्शी ग्लास डिफ़ॉल्ट और वैकल्पिक वॉलपेपर ब्लर:** फ्रॉस्टेड और लिक्विड ग्लास अब स्पष्ट किनारों वाले पारदर्शी ग्लास और स्मूथ स्क्रॉलिंग को डिफ़ॉल्ट रखते हैं। स्थिर वॉलपेपर ब्लर (Samsung/OEM रैपर सपोर्ट + मैन्युअल गैलरी पिकर के साथ) एक वैकल्पिक स्विच के रूप में उपलब्ध है।\n- **गोल्ड पास, गार्जियन और अनुवाद सुधार:** अभी कहाँ खर्च करें और पिन की गई कतार में गोल्ड पास छूट व स्थानीय नाम लागू किए गए, गार्जियन को बिल्डर बूस्ट में ठीक किया गया, रोडमैप व वॉल सिम्युलेटर में 50% री-एंगेजमेंट बूस्ट जोड़ा गया और रोड टू मैक्स विजेट में सक्रिय टाइमर घटाए गए।</string>
 </resources>

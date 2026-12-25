@@ -345,22 +345,29 @@ object StrategyPlanner {
         data: MaxData,
         names: NameMap,
         perResource: Int = 3,
+        goldPass: GoldPassReduction = GoldPassReduction.NONE,
     ): Map<Int, List<SpendRecommendation>> {
         val all = mutableListOf<SpendRecommendation>()
         for (item in road.items) {
             if (item.maxed || item.group == 'w' || item.group == 'e') continue
-            val currentMin = item.lowest.coerceAtLeast(0)
+            val floor = if (item.group in setOf('l', 'x', 'm')) 1 else 0
+            val currentMin = item.lowest.coerceAtLeast(floor)
             if (currentMin >= item.maxLevel) continue
             val step = data.items[item.id]?.steps?.getOrNull(currentMin) ?: continue
             if (step.resource !in 0..2 || step.cost <= 0L) continue
-            val title = item.name?.takeIf { it.isNotBlank() } ?: names.name(item.id)
+            val title = names.name(item.id).takeUnless { it.startsWith("#") }
+                ?: item.name?.takeIf { it.isNotBlank() }
+                ?: "#${item.id}"
+            val factor = goldPass.factorForGroup(item.group)
+            val cost = if (factor < 0.999999) Math.round(step.cost * factor).coerceAtLeast(1L) else step.cost
+            val seconds = if (step.seconds > 0L && factor < 0.999999) Math.round(step.seconds * factor).coerceAtLeast(1L) else step.seconds
             all += SpendRecommendation(
                 id = item.id,
                 name = title,
                 nextLevel = currentMin + 1,
-                cost = step.cost,
+                cost = cost,
                 resource = step.resource,
-                seconds = step.seconds,
+                seconds = seconds,
             )
         }
         return all.groupBy { it.resource }
@@ -720,6 +727,7 @@ object StrategyPlanner {
         data: MaxData,
         budgetResources: Long,
         builderPercent: Int = 0,
+        reEngagement: Boolean = false,
     ): WallSimResult {
         val wallsItem = road.items.firstOrNull { it.group == 'w' }
             ?: return WallSimResult(0, 0L, 0, 0)
@@ -728,7 +736,7 @@ object StrategyPlanner {
         if (totalLeft <= 0 || budgetResources <= 0L) {
             return WallSimResult(0, 0L, totalLeft, totalLeft)
         }
-        val gp = builderPercent.coerceIn(0, 20)
+        val factor = GoldPassReduction(builderPercent = builderPercent, reEngagement = reEngagement).effectiveFactor(builderPercent)
         val counts = IntArray(wallsItem.maxLevel + 1)
         for (lvl in wallsItem.levels) {
             val c = lvl.coerceIn(0, wallsItem.maxLevel)
@@ -741,7 +749,7 @@ object StrategyPlanner {
             val avail = counts[lvl]
             if (avail <= 0) continue
             val rawCost = steps.getOrNull(lvl)?.cost ?: continue
-            val unitCost = Math.round(rawCost * (100 - gp) / 100.0).coerceAtLeast(1L)
+            val unitCost = if (factor < 0.999999) Math.round(rawCost * factor).coerceAtLeast(1L) else rawCost.coerceAtLeast(1L)
             val affordable = (budget / unitCost).toInt().coerceAtMost(avail)
             if (affordable > 0) {
                 upgraded += affordable

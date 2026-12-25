@@ -282,7 +282,13 @@ object WidgetModelBuilder {
         } else {
             val hasHelpers = export.helpers.any { (it.dataId == 93000000 || it.dataId == 93000001) && it.level > 0 }
             if (hasHelpers) {
-                helperAvailabilityFooter(export, now, text)
+                helperAvailabilityFooter(
+                    export,
+                    now,
+                    text,
+                    apprenticeRecurring = runningJob(state.links.apprenticeJobKey, export, ::running)?.helperLinked == true,
+                    assistantRecurring = runningJob(state.links.labAssistantJobKey, export, ::running)?.helperLinked == true,
+                )
             } else {
                 helperStatus(
                     apprentice = runningJob(state.links.apprenticeJobKey, export, ::running)?.let { shortName(it, names) },
@@ -387,21 +393,27 @@ object WidgetModelBuilder {
             )
         }
 
-    /** Two-line helper footer showing when Builder's Apprentice and Lab Assistant are next available (or Free). */
-    fun helperAvailabilityFooter(export: VillageExport, now: Long, text: WidgetText = WidgetText.EN): List<FooterPart> {
+    /** Two-line helper footer showing Auto recurring, when helpers are next available, or Free. */
+    fun helperAvailabilityFooter(
+        export: VillageExport,
+        now: Long,
+        text: WidgetText = WidgetText.EN,
+        apprenticeRecurring: Boolean = false,
+        assistantRecurring: Boolean = false,
+    ): List<FooterPart> {
         val parts = mutableListOf<FooterPart>()
-        fun addHelper(dataId: Int, label: String) {
+        fun addHelper(dataId: Int, label: String, recurring: Boolean) {
             val h = export.helpers.firstOrNull { it.dataId == dataId && it.level > 0 } ?: return
             if (parts.isNotEmpty()) parts += FooterPart("\n")
             val left = (export.timestamp + h.cooldown - now).coerceAtLeast(0L)
-            parts += if (left <= 0L) {
-                FooterPart(text.formatHelperFree(label), FooterTone.IDLE)
-            } else {
-                FooterPart(text.formatHelperAvlIn(label, text.formatPill(left)), FooterTone.NORMAL)
+            parts += when {
+                recurring -> FooterPart(text.formatHelperRecurring(label), FooterTone.NORMAL)
+                left <= 0L -> FooterPart(text.formatHelperFree(label), FooterTone.IDLE)
+                else -> FooterPart(text.formatHelperAvlIn(label, text.formatPill(left)), FooterTone.NORMAL)
             }
         }
-        addHelper(93000000, text.apprenticeShort)
-        addHelper(93000001, text.assistantShort)
+        addHelper(93000000, text.apprenticeShort, apprenticeRecurring)
+        addHelper(93000001, text.assistantShort, assistantRecurring)
         return parts
     }
 

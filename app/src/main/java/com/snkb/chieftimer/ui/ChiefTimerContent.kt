@@ -235,7 +235,7 @@ fun ChiefTimerContent(
     val setupContext = LocalContext.current
     var quickSetupDone by remember { mutableStateOf(QuickSetupPrefs.isDone(setupContext)) }
     var suppressPermThisSession by rememberSaveable { mutableStateOf(false) }
-    if (!quickSetupDone && (accounts.isNotEmpty() || state.export != null)) {
+    if (!quickSetupDone && !QuickSetupPrefs.freshInstall(setupContext) && (accounts.isNotEmpty() || state.export != null)) {
         QuickSetupPrefs.setDone(setupContext)
         quickSetupDone = true
     }

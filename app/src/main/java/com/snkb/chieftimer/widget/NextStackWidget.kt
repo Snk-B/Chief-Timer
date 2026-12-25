@@ -195,9 +195,19 @@ object NextStackUpdater {
         return saved.mapNotNull { byTag[it] }.ifEmpty { all }
     }
 
+    @Volatile var pendingEdge: Long? = null
+        private set
+
+    private fun noteEdge(row: com.snkb.chieftimer.core.WidgetRow?, live: Boolean) {
+        if (live || row?.finishAt == null) return
+        val edge = com.snkb.chieftimer.core.WidgetSchedule.staticTextEdge(row.finishAt!!, System.currentTimeMillis() / 1000)?.times(1000) ?: return
+        pendingEdge = pendingEdge?.let { minOf(it, edge) } ?: edge
+    }
+
     suspend fun updateAll(context: Context, force: Boolean = false): Int {
         val app = context.applicationContext
         val widgetIds = ids(app)
+        pendingEdge = null
         if (widgetIds.isEmpty()) return 0
         val manager = AppWidgetManager.getInstance(app)
         val repo = StateRepository(app)
@@ -239,8 +249,6 @@ object NextStackUpdater {
 
         WidgetGlass.panel(context, rv, appWidgetId, t.panel)
         rv.setInt(R.id.stack_icon_slot, "setBackgroundResource", t.iconSlot)
-        rv.setTextColor(R.id.stack_prev, t.gold)
-        rv.setTextColor(R.id.stack_next, t.gold)
 
         val openAppPi = PendingIntent.getActivity(
             context,
@@ -257,10 +265,14 @@ object NextStackUpdater {
             rv.setTextColor(R.id.stack_title, t.text)
             rv.setViewVisibility(R.id.stack_chrono, View.GONE)
             rv.setViewVisibility(R.id.stack_text, View.VISIBLE)
-            rv.setTextViewText(R.id.stack_text, ctx.getString(R.string.widget_sync))
+            val syncTxt = ctx.getString(R.string.widget_sync)
+            rv.setTextViewText(R.id.stack_text, syncTxt)
             rv.setTextColor(R.id.stack_text, t.idle)
-            rv.setViewVisibility(R.id.stack_prev, View.GONE)
-            rv.setViewVisibility(R.id.stack_next, View.GONE)
+            WidgetTextImage.apply(
+                context, rv, R.id.stack_text, R.id.stack_text_img,
+                listOf(WidgetTextImage.Part(syncTxt, 12f, t.idle)),
+                maxWidthDp = 160f, heightDp = 15f, shadow = false,
+            )
             rv.setViewVisibility(R.id.stack_pager, View.GONE)
             rv.setOnClickPendingIntent(R.id.stack_card, openAppPi)
             return rv
@@ -302,12 +314,19 @@ object NextStackUpdater {
             heightDp = 15f,
         )
 
+        noteEdge(next, global.liveCountdown)
         if (!model.hasData || next == null) {
             rv.setImageViewResource(R.id.stack_icon, R.mipmap.ic_launcher_round)
             rv.setViewVisibility(R.id.stack_chrono, View.GONE)
             rv.setViewVisibility(R.id.stack_text, View.VISIBLE)
-            rv.setTextViewText(R.id.stack_text, if (!model.hasData) ctx.getString(R.string.widget_sync) else ctx.getString(R.string.next_free_idle))
+            val txt = if (!model.hasData) ctx.getString(R.string.widget_sync) else ctx.getString(R.string.next_free_idle)
+            rv.setTextViewText(R.id.stack_text, txt)
             rv.setTextColor(R.id.stack_text, t.idle)
+            WidgetTextImage.apply(
+                context, rv, R.id.stack_text, R.id.stack_text_img,
+                listOf(WidgetTextImage.Part(txt, 12f, t.idle)),
+                maxWidthDp = 160f, heightDp = 15f, shadow = false,
+            )
         } else {
             val bmp = next.iconIds.firstNotNullOfOrNull { icons.bitmapForLevel(it, next.iconLevel, iconPx) }
             if (bmp != null) rv.setImageViewBitmap(R.id.stack_icon, bmp)
@@ -328,31 +347,33 @@ object NextStackUpdater {
                     rv.setViewVisibility(R.id.stack_chrono, View.GONE)
                     rv.setViewVisibility(R.id.stack_text, View.VISIBLE)
                     rv.setTextViewText(R.id.stack_text, finishLbl)
+                    WidgetTextImage.apply(
+                        context, rv, R.id.stack_text, R.id.stack_text_img,
+                        listOf(WidgetTextImage.Part(finishLbl, 12f, t.gold)),
+                        maxWidthDp = 160f, heightDp = 15f, shadow = false,
+                    )
                 }
                 segment != null -> {
                     rv.setChronometer(R.id.stack_chrono, elapsed + segment.chronometerMs, segment.format, true)
                     rv.setChronometerCountDown(R.id.stack_chrono, true)
                     rv.setViewVisibility(R.id.stack_chrono, View.VISIBLE)
                     rv.setViewVisibility(R.id.stack_text, View.GONE)
+                    rv.setViewVisibility(R.id.stack_text_img, View.GONE)
                 }
                 else -> {
                     rv.setViewVisibility(R.id.stack_chrono, View.GONE)
                     rv.setViewVisibility(R.id.stack_text, View.VISIBLE)
                     rv.setTextViewText(R.id.stack_text, next.staticStatus)
+                    WidgetTextImage.apply(
+                        context, rv, R.id.stack_text, R.id.stack_text_img,
+                        listOf(WidgetTextImage.Part(next.staticStatus, 12f, t.gold)),
+                        maxWidthDp = 160f, heightDp = 15f, shadow = false,
+                    )
                 }
             }
         }
 
         if (accounts.size > 1) {
-            val prevPi = PendingIntent.getBroadcast(
-                context,
-                appWidgetId + 61_000,
-                Intent(context, NextStackReceiver::class.java).apply {
-                    action = NextStackReceiver.ACTION_PREV
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
             val nextPi = PendingIntent.getBroadcast(
                 context,
                 appWidgetId + 62_000,
@@ -362,12 +383,8 @@ object NextStackUpdater {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            rv.setViewVisibility(R.id.stack_prev, View.VISIBLE)
-            rv.setViewVisibility(R.id.stack_next, View.VISIBLE)
             rv.setViewVisibility(R.id.stack_pager, View.VISIBLE)
-            rv.setOnClickPendingIntent(R.id.stack_prev, prevPi)
-            rv.setOnClickPendingIntent(R.id.stack_next, nextPi)
-            // Tapping the card cycles accounts instead of accidentally opening the app
+            // Tapping the card cycles accounts (arrows removed for cleaner space)
             rv.setOnClickPendingIntent(R.id.stack_card, nextPi)
 
             rv.removeAllViews(R.id.stack_dots)
@@ -387,8 +404,6 @@ object NextStackUpdater {
                 rv.setTextColor(R.id.stack_counter, t.sub)
             }
         } else {
-            rv.setViewVisibility(R.id.stack_prev, View.GONE)
-            rv.setViewVisibility(R.id.stack_next, View.GONE)
             rv.setViewVisibility(R.id.stack_pager, View.GONE)
             rv.setOnClickPendingIntent(R.id.stack_card, openAppPi)
         }

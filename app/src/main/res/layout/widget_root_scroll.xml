@@ -100,6 +100,15 @@
                     android:text="@string/widget_sync"
                     android:textColor="#FFFFFF"
                     android:textSize="12.5dp" />
+
+                <ImageView
+                    android:id="@+id/lbl_sync_img"
+                    android:layout_width="wrap_content"
+                    android:layout_height="15dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
 
@@ -157,6 +166,16 @@
                     android:singleLine="false"
                     android:textColor="#DFD1BC" />
 
+                <ImageView
+                    android:id="@+id/foot_left_img"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitStart"
+                    android:visibility="gone" />
+
                 <TextView
                     android:id="@+id/foot_right"
                     style="@style/WidgetText.Footer"
@@ -164,6 +183,15 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="#DFD1BC" />
+
+                <ImageView
+                    android:id="@+id/foot_right_img"
+                    android:layout_width="wrap_content"
+                    android:layout_height="14dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitEnd"
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
 
@@ -198,6 +226,16 @@
                 android:text="@string/widget_no_data_hint"
                 android:textColor="#DFD1BC"
                 android:textSize="12dp" />
+
+            <ImageView
+                android:id="@+id/lbl_no_data_hint_img"
+                android:layout_width="wrap_content"
+                android:layout_height="15dp"
+                android:layout_marginTop="6dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="@null"
+                android:scaleType="centerInside"
+                android:visibility="gone" />
         </LinearLayout>
 
     </LinearLayout>

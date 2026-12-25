@@ -89,6 +89,23 @@ class RoadWidgetReceiver : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = refresh(context)
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val pending = goAsync()
+        scope.launch {
+            try {
+                val app = context.applicationContext
+                val repo = StateRepository(app)
+                appWidgetIds.forEach {
+                    repo.removeWidgetAccount(it)
+                    WidgetStack.forget(app, it)
+                    WidgetGlass.forget(app, it)
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
     private fun refresh(context: Context) {
         val pending = goAsync()
         scope.launch {
@@ -132,8 +149,8 @@ object RoadWidgetUpdater {
         val data = MaxDataStore.get(app)
         val renderer = WidgetRenderer(app)
         val applyGp = app.getSharedPreferences("plan_road", Context.MODE_PRIVATE).getBoolean("apply_gold_pass", true)
-        val multi = accounts.size > 1
         for (id in ids) {
+            val multi = accounts.size > 1 && WidgetStack.enabled(app, id)
             val tag = repo.getWidgetAccount(id) ?: fallback
             val name = accounts.firstOrNull { it.tag == tag }?.displayName
             val export = tag?.let { repo.getAccountState(it).export }
@@ -147,7 +164,8 @@ object RoadWidgetUpdater {
                 AppSettings(totalBuildersOverride = acctSettings?.totalBuildersOverride).totalBuilders(export)
             val wantBb = RoadWidgetVillage.builderBase(app, id)
             val bbRoad = if (wantBb && export != null) RoadToMaxCalc.computeBuilderBase(data, export) else null
-            val baseRoad = if (bbRoad == null) export?.let { RoadToMaxCalc.compute(data, it) } else null
+            val nowSec = System.currentTimeMillis() / 1000L
+            val baseRoad = if (bbRoad == null) export?.let { RoadToMaxCalc.compute(data, it, now = nowSec, subtractActiveTimers = true) } else null
             val gp = if (applyGp && tag != null) com.snkb.chieftimer.sync.GoldPassStore.reduction(app, tag) else com.snkb.chieftimer.core.GoldPassReduction.NONE
             val road = baseRoad?.withGoldPass(gp)
             val bbBuilders = if (export?.ownedLevels?.get(1000039)?.isNotEmpty() == true) 2 else 1
@@ -440,6 +458,7 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                 val accounts by repo.accounts.collectAsState(initial = emptyList())
                 var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
                 var selectedBb by rememberSaveable { mutableStateOf(false) }
+                var stackEnabled by rememberSaveable { mutableStateOf(WidgetStack.enabled(context, appWidgetId)) }
 
                 LaunchedEffect(appWidgetId) {
                     val existingTheme = repo.getWidgetTheme(appWidgetId)
@@ -539,6 +558,36 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                                 }
                             }
 
+                            if (accounts.size > 1) {
+                                item {
+                                    TavernStoneCard {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                ClashOutlinedText(
+                                                    text = stringResource(R.string.widget_stack),
+                                                    fontSize = 15.5.sp,
+                                                    color = TavernGold,
+                                                    strokeWidth = 4.2f,
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.widget_stack_hint),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            androidx.compose.material3.Switch(
+                                                checked = stackEnabled,
+                                                onCheckedChange = { stackEnabled = it },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             item {
                                 TavernStoneCard {
                                     ClashOutlinedText(
@@ -579,6 +628,7 @@ class RoadWidgetConfigActivity : ComponentActivity() {
                                     lifecycleScope.launch {
                                         selectedTag?.let { repo.setWidgetAccount(appWidgetId, it) }
                                         repo.setWidgetTheme(appWidgetId, selectedTheme)
+                                        WidgetStack.setEnabled(this@RoadWidgetConfigActivity, appWidgetId, stackEnabled)
                                         RoadWidgetVillage.setBuilderBase(this@RoadWidgetConfigActivity, appWidgetId, selectedBb)
                                         RoadWidgetUpdater.updateAll(this@RoadWidgetConfigActivity, force = true)
                                         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))

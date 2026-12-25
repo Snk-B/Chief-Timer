@@ -156,9 +156,19 @@ object NextFreeWidgetUpdater {
             .minByOrNull { it.remaining }
     }
 
+    @Volatile var pendingEdge: Long? = null
+        private set
+
+    private fun noteEdge(row: com.snkb.chieftimer.core.WidgetRow?, live: Boolean) {
+        if (live || row?.finishAt == null) return
+        val edge = com.snkb.chieftimer.core.WidgetSchedule.staticTextEdge(row.finishAt!!, System.currentTimeMillis() / 1000)?.times(1000) ?: return
+        pendingEdge = pendingEdge?.let { minOf(it, edge) } ?: edge
+    }
+
     suspend fun updateAll(context: Context, force: Boolean = false): Int {
         val app = context.applicationContext
         val widgetIds = ids(app)
+        pendingEdge = null
         if (widgetIds.isEmpty()) return 0
         val manager = AppWidgetManager.getInstance(app)
         val repo = StateRepository(app)
@@ -223,8 +233,10 @@ object NextFreeWidgetUpdater {
         val theme = repo.getWidgetTheme(id)
         val sources = NextWidgetSources.get(app, id)
         val now = System.currentTimeMillis() / 1000L
-        val heightDp = AppWidgetManager.getInstance(app).getAppWidgetOptions(id)
-            .getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        val opts = AppWidgetManager.getInstance(app).getAppWidgetOptions(id)
+        val heightDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        val widthDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        val showEnds = widthDp >= 260
         val rowDp = if (heightDp > 0) ((heightDp - 14f) / accounts.size).coerceIn(38f, 64f) else 44f
 
         val rows = accounts.map { acctMeta ->
@@ -243,7 +255,9 @@ object NextFreeWidgetUpdater {
                 state, settings, names, times, now, acctMeta.tag,
                 theme, texts, GoldPassStore.reduction(app, acctMeta.tag),
             )
-            multiRow(app, renderer.palette(theme), acctMeta.displayName, model, nextRow(model, sources), global.liveCountdown, rowDp)
+            val row = nextRow(model, sources)
+            noteEdge(row, global.liveCountdown)
+            multiRow(app, renderer.palette(theme), acctMeta.displayName, model, row, global.liveCountdown, rowDp, showEnds)
         }
         return MultiData(theme, rows)
     }
@@ -287,6 +301,7 @@ object NextFreeWidgetUpdater {
         next: com.snkb.chieftimer.core.WidgetRow?,
         live: Boolean,
         rowDp: Float,
+        showEnds: Boolean = false,
     ): RemoteViews {
         val ctx = LanguageManager.wrap(context)
         val r = RemoteViews(context.packageName, R.layout.widget_next_free_multi_row)
@@ -300,9 +315,14 @@ object NextFreeWidgetUpdater {
         val icons = WidgetIcons.get(context)
         val density = context.resources.displayMetrics.density
         val iconPx = (32 * density * 1.5f).toInt().coerceAtLeast(48)
-        val fillId = if (t.isMaterial) R.id.nf_fill_mat else R.id.nf_fill_tavern
-        r.setViewVisibility(R.id.nf_fill_tavern, if (t.isMaterial) View.GONE else View.VISIBLE)
-        r.setViewVisibility(R.id.nf_fill_mat, if (t.isMaterial) View.VISIBLE else View.GONE)
+        val fillId = when {
+            t.isGlass -> if (WidgetRenderer(context).isNight()) R.id.nf_fill_glass_dark else R.id.nf_fill_glass_light
+            t.isMaterial -> R.id.nf_fill_mat
+            else -> R.id.nf_fill_tavern
+        }
+        intArrayOf(R.id.nf_fill_tavern, R.id.nf_fill_mat, R.id.nf_fill_glass_dark, R.id.nf_fill_glass_light).forEach {
+            r.setViewVisibility(it, if (it == fillId) View.VISIBLE else View.GONE)
+        }
 
         if (!model.hasData || next == null) {
             r.setImageViewResource(R.id.nf_icon, R.mipmap.ic_launcher_round)
@@ -316,9 +336,16 @@ object NextFreeWidgetUpdater {
             )
             r.setViewVisibility(R.id.nf_chrono, View.GONE)
             r.setViewVisibility(R.id.nf_text, View.VISIBLE)
-            r.setTextViewText(R.id.nf_text, if (!model.hasData) ctx.getString(R.string.widget_sync) else ctx.getString(R.string.next_free_idle))
+            val statusTxt = if (!model.hasData) ctx.getString(R.string.widget_sync) else ctx.getString(R.string.next_free_idle)
+            r.setTextViewText(R.id.nf_text, statusTxt)
             r.setTextColor(R.id.nf_text, t.idle)
+            WidgetTextImage.apply(
+                context, r, R.id.nf_text, R.id.nf_text_img,
+                listOf(WidgetTextImage.Part(statusTxt, 11.5f, t.idle)),
+                maxWidthDp = 120f, heightDp = 14f, shadow = false,
+            )
             r.setTextViewText(R.id.nf_at, "")
+            r.setViewVisibility(R.id.nf_at_img, View.GONE)
             return r
         }
 
@@ -352,20 +379,52 @@ object NextFreeWidgetUpdater {
                 r.setViewVisibility(R.id.nf_chrono, View.GONE)
                 r.setViewVisibility(R.id.nf_text, View.VISIBLE)
                 r.setTextViewText(R.id.nf_text, finishLbl)
+                WidgetTextImage.apply(
+                    context, r, R.id.nf_text, R.id.nf_text_img,
+                    listOf(WidgetTextImage.Part(finishLbl, 11.5f, t.gold)),
+                    maxWidthDp = 120f, heightDp = 14f, shadow = false,
+                )
                 r.setTextViewText(R.id.nf_at, "")
+                r.setViewVisibility(R.id.nf_at_img, View.GONE)
             }
             segment != null -> {
                 r.setChronometer(R.id.nf_chrono, elapsed + segment.chronometerMs, segment.format, true)
                 r.setChronometerCountDown(R.id.nf_chrono, true)
                 r.setViewVisibility(R.id.nf_chrono, View.VISIBLE)
                 r.setViewVisibility(R.id.nf_text, View.GONE)
-                r.setTextViewText(R.id.nf_at, finishLbl.orEmpty())
+                r.setViewVisibility(R.id.nf_text_img, View.GONE)
+                val atTxt = if (showEnds) finishLbl.orEmpty() else ""
+                r.setTextViewText(R.id.nf_at, atTxt)
+                if (atTxt.isNotEmpty()) {
+                    WidgetTextImage.apply(
+                        context, r, R.id.nf_at, R.id.nf_at_img,
+                        listOf(WidgetTextImage.Part(atTxt, 10f, t.sub)),
+                        maxWidthDp = 110f, heightDp = 13f, shadow = false,
+                    )
+                } else {
+                    r.setViewVisibility(R.id.nf_at_img, View.GONE)
+                }
             }
             else -> {
                 r.setViewVisibility(R.id.nf_chrono, View.GONE)
                 r.setViewVisibility(R.id.nf_text, View.VISIBLE)
                 r.setTextViewText(R.id.nf_text, next.staticStatus)
-                r.setTextViewText(R.id.nf_at, finishLbl.orEmpty())
+                WidgetTextImage.apply(
+                    context, r, R.id.nf_text, R.id.nf_text_img,
+                    listOf(WidgetTextImage.Part(next.staticStatus, 11.5f, t.gold)),
+                    maxWidthDp = 110f, heightDp = 14f, shadow = false,
+                )
+                val atTxt = if (showEnds) finishLbl.orEmpty() else ""
+                r.setTextViewText(R.id.nf_at, atTxt)
+                if (atTxt.isNotEmpty()) {
+                    WidgetTextImage.apply(
+                        context, r, R.id.nf_at, R.id.nf_at_img,
+                        listOf(WidgetTextImage.Part(atTxt, 10f, t.sub)),
+                        maxWidthDp = 110f, heightDp = 13f, shadow = false,
+                    )
+                } else {
+                    r.setViewVisibility(R.id.nf_at_img, View.GONE)
+                }
             }
         }
         return r
@@ -402,14 +461,21 @@ object NextFreeWidgetUpdater {
         rv.setOnClickPendingIntent(R.id.nf_panel, pi)
 
         val next = nextRow(model, sources)
+        noteEdge(next, live)
         if (!model.hasData || next == null) {
             rv.setImageViewResource(R.id.nf_icon, R.mipmap.ic_launcher_round)
             rv.setViewVisibility(R.id.nf_name, View.GONE)
             rv.setViewVisibility(R.id.nf_name_img, View.GONE)
             rv.setViewVisibility(R.id.nf_chrono, View.GONE)
             rv.setViewVisibility(R.id.nf_text, View.VISIBLE)
-            rv.setTextViewText(R.id.nf_text, if (!model.hasData) ctx.getString(R.string.widget_sync) else ctx.getString(R.string.next_free_idle))
+            val txt = if (!model.hasData) ctx.getString(R.string.widget_sync) else ctx.getString(R.string.next_free_idle)
+            rv.setTextViewText(R.id.nf_text, txt)
             rv.setTextColor(R.id.nf_text, t.gold)
+            WidgetTextImage.apply(
+                context, rv, R.id.nf_text, R.id.nf_text_img,
+                listOf(WidgetTextImage.Part(txt, 11.5f, t.gold)),
+                maxWidthDp = 120f, heightDp = 15f, shadow = false,
+            )
             return rv
         }
 
@@ -449,6 +515,11 @@ object NextFreeWidgetUpdater {
                 rv.setViewVisibility(R.id.nf_chrono, View.GONE)
                 rv.setViewVisibility(R.id.nf_text, View.VISIBLE)
                 rv.setTextViewText(R.id.nf_text, finishLbl)
+                WidgetTextImage.apply(
+                    context, rv, R.id.nf_text, R.id.nf_text_img,
+                    listOf(WidgetTextImage.Part(finishLbl, 11.5f, t.gold)),
+                    maxWidthDp = 120f, heightDp = 15f, shadow = false,
+                )
             }
             segment != null -> {
                 val fmt = if (model.widgetTimeFormat == "both" && finishLbl != null) "${segment.format} · $finishLbl" else segment.format
@@ -456,12 +527,18 @@ object NextFreeWidgetUpdater {
                 rv.setChronometerCountDown(R.id.nf_chrono, true)
                 rv.setViewVisibility(R.id.nf_chrono, View.VISIBLE)
                 rv.setViewVisibility(R.id.nf_text, View.GONE)
+                rv.setViewVisibility(R.id.nf_text_img, View.GONE)
             }
             else -> {
                 val txt = if (model.widgetTimeFormat == "both" && finishLbl != null) "${next.staticStatus} · $finishLbl" else next.staticStatus
                 rv.setViewVisibility(R.id.nf_chrono, View.GONE)
                 rv.setViewVisibility(R.id.nf_text, View.VISIBLE)
                 rv.setTextViewText(R.id.nf_text, txt)
+                WidgetTextImage.apply(
+                    context, rv, R.id.nf_text, R.id.nf_text_img,
+                    listOf(WidgetTextImage.Part(txt, 11.5f, t.gold)),
+                    maxWidthDp = 120f, heightDp = 15f, shadow = false,
+                )
             }
         }
         return rv

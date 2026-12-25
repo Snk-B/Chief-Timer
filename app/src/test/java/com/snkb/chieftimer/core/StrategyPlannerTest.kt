@@ -438,4 +438,42 @@ class StrategyPlannerTest {
         assertEquals(83, readiness.offensePct) // 20/24
         assertEquals(93, readiness.defensePct) // 140/150
     }
+
+    @Test fun topSpendRecommendationsAppliesGoldPassAndPrefersLocalizedName() {
+        val data = MaxData(
+            maxTownHall = 19,
+            items = mapOf(
+                1000107 to MaxItem(
+                    kind = 'b',
+                    counts = null,
+                    steps = listOf(
+                        MaxStep(seconds = 1_000_000L, cost = 400_000L, resource = 2, townHall = 18),
+                        MaxStep(seconds = 1_339_200L, cost = 510_000L, resource = 2, townHall = 19),
+                    ),
+                    category = 'd',
+                    name = "Spiky Tower",
+                ),
+            ),
+        )
+        val road = RoadToMax(
+            townHall = 19,
+            buildings = RoadTotals(),
+            heroes = RoadTotals(),
+            lab = RoadTotals(),
+            pets = RoadTotals(),
+            walls = RoadTotals(),
+            items = listOf(RoadItem(1000107, 'd', listOf(1), maxLevel = 2, name = "Spiky Tower")),
+        )
+        val recs = StrategyPlanner.topSpendRecommendations(
+            road = road,
+            data = data,
+            names = NameMap(mapOf(1000107 to "Torre Espinhosa")),
+            goldPass = GoldPassReduction(builderPercent = 20),
+        )
+        val spiky = recs[2]!!.single()
+        assertEquals("Torre Espinhosa", spiky.name)
+        assertEquals(2, spiky.nextLevel)
+        assertEquals(408_000L, spiky.cost)
+        assertEquals(1_071_360L, spiky.seconds)
+    }
 }

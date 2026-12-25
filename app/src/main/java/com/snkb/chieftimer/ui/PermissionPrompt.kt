@@ -46,6 +46,7 @@ internal enum class Need(@StringRes val title: Int, @StringRes val why: Int) {
     ALARMS(R.string.perm_alarms, R.string.perm_alarms_why),
     BATTERY(R.string.perm_battery, R.string.perm_battery_why),
     UNUSED(R.string.perm_unused, R.string.perm_unused_why),
+    INSTALL_APPS(R.string.perm_install_apps, R.string.perm_install_apps_why),
 }
 
 /** What is switched off right now. Android only lets the user switch these on in system settings. */
@@ -88,6 +89,8 @@ internal fun fixNeed(
         Need.BATTERY -> openBatteryOptimizationPrompt(context)
         Need.UNUSED ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) open(context, Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, pkg))
+        Need.INSTALL_APPS ->
+            open(context, Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg))
     }
 }
 
@@ -123,6 +126,7 @@ fun PermissionPrompt(enabled: Boolean = true) {
     val needs = remember(tick) { missing(context) }
     val needWallpaper = remember(tick) {
         com.snkb.chieftimer.widget.WidgetGlass.inUse(context) &&
+            com.snkb.chieftimer.widget.WidgetGlass.useWallpaperBlur(context) &&
             !com.snkb.chieftimer.widget.WidgetGlass.hasAccess(context) &&
             !com.snkb.chieftimer.widget.WidgetGlass.skipped(context)
     }

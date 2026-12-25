@@ -70,7 +70,6 @@ private val NinjaGoldText = Color(0xFFFFC82C)
 private val NinjaGemText = Color(0xFF7ED321)
 
 private val RESEARCH_TABS = setOf(
-    StatusTab.GUARDIANS,
     StatusTab.TROOPS,
     StatusTab.SPELLS,
     StatusTab.DARK_TROOPS,

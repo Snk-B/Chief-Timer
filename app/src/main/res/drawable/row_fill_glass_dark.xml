@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glass theme progress bar: a dense tinted fill with a lit top edge and a thin rim, so the white or dark text keeps its contrast. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle"><solid android:color="#00000000" /></shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <!-- A scaled shape instead of a clip, so the right end of the bar is a real rounded cap that moves with the progress. -->
+        <scale android:scaleWidth="100%" android:scaleGravity="left|fill_vertical">
+            <layer-list>
+                <item>
+                    <shape android:shape="rectangle">
+                        <gradient android:angle="270" android:startColor="#E04A6DB8" android:endColor="#D0314C8A" />
+                        <stroke android:width="1dp" android:color="#66FFFFFF" />
+                        <corners android:radius="6dp" />
+                    </shape>
+                </item>
+                <item android:left="3dp" android:top="1dp" android:right="3dp" android:height="9dp" android:gravity="top|fill_horizontal">
+                    <shape android:shape="rectangle">
+                        <gradient android:angle="270" android:startColor="#4DFFFFFF" android:endColor="#00FFFFFF" />
+                        <corners android:radius="5dp" />
+                    </shape>
+                </item>
+                <item android:width="14dp" android:gravity="right|fill_vertical">
+                    <shape android:shape="rectangle">
+                        <gradient android:angle="0" android:startColor="#00FFFFFF" android:endColor="#8CFFFFFF" />
+                        <corners android:topLeftRadius="0dp" android:bottomLeftRadius="0dp" android:topRightRadius="6dp" android:bottomRightRadius="6dp" />
+                    </shape>
+                </item>
+            </layer-list>
+        </scale>
+    </item>
+</layer-list>

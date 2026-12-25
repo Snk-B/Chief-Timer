@@ -72,6 +72,16 @@
                 android:textSize="10dp"
                 android:textStyle="bold" />
 
+            <ImageView
+                android:id="@+id/war_state_img"
+                android:layout_width="wrap_content"
+                android:layout_height="15dp"
+                android:layout_marginStart="6dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/sync_button"
                 android:layout_width="26dp"
@@ -128,5 +138,16 @@
             android:singleLine="true"
             android:textColor="#CFD6E4"
             android:textSize="9.5dp" />
+
+        <ImageView
+            android:id="@+id/footer_img"
+            android:layout_width="match_parent"
+            android:layout_height="13dp"
+            android:contentDescription="@null"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="4dp"
+            android:scaleType="fitEnd"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>

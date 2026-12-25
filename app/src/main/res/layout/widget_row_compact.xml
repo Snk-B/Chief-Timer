@@ -248,6 +248,34 @@
                     android:progress="0"
                     android:visibility="gone"
                     android:progressDrawable="@drawable/row_fill_material_3" />
+
+                <ProgressBar
+                    android:id="@+id/row_fill_glass_dark"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:indeterminate="false"
+                    android:indeterminateOnly="false"
+                    android:max="1000"
+                    android:maxHeight="20dp"
+                    android:minHeight="0dp"
+                    android:progress="0"
+                    android:visibility="gone"
+                    android:progressDrawable="@drawable/row_fill_glass_dark" />
+
+                <ProgressBar
+                    android:id="@+id/row_fill_glass_light"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:indeterminate="false"
+                    android:indeterminateOnly="false"
+                    android:max="1000"
+                    android:maxHeight="20dp"
+                    android:minHeight="0dp"
+                    android:progress="0"
+                    android:visibility="gone"
+                    android:progressDrawable="@drawable/row_fill_glass_light" />
             </FrameLayout>
         </LinearLayout>
 
@@ -292,6 +320,15 @@
                 android:layout_height="wrap_content"
                 android:textColor="#FFE082"
                 android:textSize="11dp"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/row_text_img"
+                android:layout_width="wrap_content"
+                android:layout_height="14dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="@null"
+                android:scaleType="fitEnd"
                 android:visibility="gone" />
 
             <ImageView

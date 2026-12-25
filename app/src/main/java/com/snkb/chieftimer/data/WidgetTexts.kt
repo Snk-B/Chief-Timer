@@ -33,6 +33,7 @@ object WidgetTexts {
             assistantIdle = r.getString(R.string.widget_assistant_idle),
             helperAvlIn = r.getString(R.string.widget_helper_avl_in),
             helperFree = r.getString(R.string.widget_helper_free),
+            helperRecurring = r.getString(R.string.widget_helper_recurring),
             apprenticeShort = r.getString(R.string.widget_helper_apprentice_short),
             assistantShort = r.getString(R.string.widget_helper_assistant_short),
             laboratory = r.getString(R.string.widget_laboratory),

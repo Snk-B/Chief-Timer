@@ -33,8 +33,9 @@ data class WidgetText(
     val assistantIdle: String = "Assistant idle",
     val helperAvlIn: String = "%1\$s: in %2\$s",
     val helperFree: String = "%1\$s: Free",
+    val helperRecurring: String = "%1\$s: Auto recurring",
     val apprenticeShort: String = "Apprentice",
-    val assistantShort: String = "Lab Assist.",
+    val assistantShort: String = "Assistant",
     val laboratory: String = "Laboratory",
     val petHouse: String = "Pet House",
     val starLab: String = "Star Laboratory",
@@ -88,6 +89,8 @@ data class WidgetText(
     fun formatHelperAvlIn(who: String, time: String): String = String.format(Locale.ROOT, helperAvlIn, who, time)
 
     fun formatHelperFree(who: String): String = String.format(Locale.ROOT, helperFree, who)
+
+    fun formatHelperRecurring(who: String): String = String.format(Locale.ROOT, helperRecurring, who)
 
     fun formatUnknown(id: Int): String = String.format(Locale.ROOT, unknownName, id)
 

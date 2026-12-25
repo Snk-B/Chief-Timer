@@ -101,5 +101,15 @@
             android:textColor="#FFD863"
             android:textSize="11.5dp"
             android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/nf_text_img"
+            android:layout_width="wrap_content"
+            android:layout_height="15dp"
+            android:layout_marginTop="2dp"
+            android:adjustViewBounds="true"
+            android:contentDescription="@null"
+            android:scaleType="centerInside"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>

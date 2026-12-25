@@ -33,17 +33,9 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/stack_prev"
-                android:layout_width="24dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="‹"
-                android:textColor="#FFD863"
-                android:textSize="20dp"
-                android:textStyle="bold" />
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
             <FrameLayout
                 android:id="@+id/stack_icon_slot"
@@ -111,17 +103,16 @@
                     android:textSize="12dp"
                     android:textStyle="bold"
                     android:visibility="gone" />
-            </LinearLayout>
 
-            <TextView
-                android:id="@+id/stack_next"
-                android:layout_width="24dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="›"
-                android:textColor="#FFD863"
-                android:textSize="20dp"
-                android:textStyle="bold" />
+                <ImageView
+                    android:id="@+id/stack_text_img"
+                    android:layout_width="wrap_content"
+                    android:layout_height="15dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitStart"
+                    android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout

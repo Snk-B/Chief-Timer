@@ -55,4 +55,22 @@ class GoldPassTest {
         assertEquals(1, GoldPassLogic.dayOfSeason(java.time.LocalDate.of(2026, 11, 1).atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond()))
         assertEquals(30, GoldPassLogic.dayOfSeason(java.time.LocalDate.of(2026, 11, 30).atTime(23, 59).toEpochSecond(java.time.ZoneOffset.UTC)))
     }
+
+    @Test fun guardiansUseBuilderDiscountNotResearch() {
+        val gp = GoldPassReduction(builderPercent = 20, researchPercent = 0)
+        assertEquals(0.8, gp.factorForGroup('g'), 1e-9)
+        assertEquals(1.0, gp.factorForGroup('l'), 1e-9)
+        val base = RoadToMax(
+            townHall = 18,
+            buildings = RoadTotals(),
+            heroes = RoadTotals(),
+            lab = RoadTotals(),
+            pets = RoadTotals(),
+            walls = RoadTotals(),
+            guardians = RoadTotals(seconds = 1000L, elixir = 10_000L),
+        )
+        val scaled = base.withGoldPass(gp)
+        assertEquals(800L, scaled.guardians.seconds)
+        assertEquals(8_000L, scaled.guardians.elixir)
+    }
 }

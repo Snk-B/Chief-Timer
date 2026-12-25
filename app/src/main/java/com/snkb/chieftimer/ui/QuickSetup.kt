@@ -56,6 +56,12 @@ internal object QuickSetupPrefs {
     fun isDone(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DONE, false)
 
+    /** True right after an install or reinstall (not after an update): Android may restore village data, while permissions start off. */
+    fun freshInstall(context: Context): Boolean = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        info.firstInstallTime == info.lastUpdateTime
+    }.getOrDefault(false)
+
     fun setDone(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_DONE, true).apply()
     }
@@ -78,6 +84,13 @@ internal fun QuickSetupDialog(onDone: () -> Unit) {
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val needs = remember(tick) { missing(context) }
+    val canInstall = remember(tick) {
+        runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(true)
+    }
+    val wallpaperOn = remember(tick) {
+        com.snkb.chieftimer.widget.WidgetGlass.hasAccess(context)
+    }
+    val grantWallpaper = com.snkb.chieftimer.widget.rememberWallpaperGrant { tick++ }
 
     var liveOn by remember { mutableStateOf(LiveUpdateAlert.enabled(context)) }
     var idleOn by remember { mutableStateOf(IdleAlert.enabled(context)) }
@@ -149,6 +162,40 @@ internal fun QuickSetupDialog(onDone: () -> Unit) {
                         active = reliable == null,
                         onAllow = { reliable?.let(::fix) },
                     )
+                }
+
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    QuickSetupCard(
+                        title = stringResource(R.string.perm_unused),
+                        desc = stringResource(R.string.perm_unused_why),
+                    ) {
+                        QuickSetupStatusButton(
+                            active = Need.UNUSED !in needs,
+                            onAllow = { fix(Need.UNUSED) },
+                        )
+                    }
+                }
+
+                QuickSetupCard(
+                    title = stringResource(R.string.perm_install_apps),
+                    desc = stringResource(R.string.perm_install_apps_why),
+                ) {
+                    QuickSetupStatusButton(
+                        active = canInstall,
+                        onAllow = { fix(Need.INSTALL_APPS) },
+                    )
+                }
+
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    QuickSetupCard(
+                        title = stringResource(R.string.perm_wallpaper),
+                        desc = stringResource(R.string.perm_wallpaper_why),
+                    ) {
+                        QuickSetupStatusButton(
+                            active = wallpaperOn,
+                            onAllow = grantWallpaper,
+                        )
+                    }
                 }
 
                 QuickSetupCard(
